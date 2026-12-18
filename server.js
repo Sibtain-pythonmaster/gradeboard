@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { scrape, AuthError } from './scraper.js';
+import { scrape, AuthError, getBrowser } from './scraper.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -99,14 +99,14 @@ app.post('/api/refresh', (req, res) => {
   if (limited('u:' + uk, 6, 10 * 6e4)) return res.status(429).json({ error: 'You refreshed a lot just now. Give it a few minutes.' });
 
   const id = crypto.randomBytes(16).toString('hex');
-  const state = { step: 'Starting', done: false, made: Date.now() };
+  const state = { step: 'Starting', pct: 1, done: false, made: Date.now() };
   const job = {
     made: Date.now(), state,
     run: async () => {
       try {
-        const data = await scrape(username, password, { step: s => { state.step = s; }, details: details === 'all' ? 'all' : 'current' });
+        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; }, details: details === 'all' ? 'all' : 'current' });
         badLogins.delete(uk);
-        state.data = data;
+        state.data = data; state.partial = null; state.pct = 100;
         if (remember && !fromToken) state.token = seal({ u: username, p: password, t: Date.now() });
         if (fromToken) state.token = token;
       } catch (e) {
@@ -136,11 +136,16 @@ app.get('/api/job/:id', (req, res) => {
   if (!j) return res.status(404).json({ error: 'That refresh expired. Try again.' });
   const s = j.state;
   if (s.done) jobs.delete(req.params.id);
-  res.json({ step: s.step, done: s.done, data: s.data, token: s.token, error: s.error, signout: s.signout });
+  const out = { step: s.step, pct: s.pct, done: s.done, data: s.data, token: s.token, error: s.error, signout: s.signout };
+  if (!s.done && s.partial && !j.sentPartial) { out.partial = s.partial; j.sentPartial = true; }
+  res.json(out);
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 const port = process.env.PORT || 10000;
-app.listen(port, () => console.log('Gradeboard listening on ' + port));
+app.listen(port, () => {
+  console.log('Gradeboard listening on ' + port);
+  getBrowser().then(() => console.log('browser warm')).catch(e => console.error('browser warm-up failed:', e.message));
+});

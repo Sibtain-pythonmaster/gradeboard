@@ -1,112 +1,28 @@
 import { chromium } from 'playwright';
+import { parseGrades, parseReport, parseWeights, parseTree, find, clean } from './aria.js';
 
 export class AuthError extends Error {}
 export class ScrapeError extends Error {}
 
 const LAUNCHPAD = process.env.GB_LAUNCHPAD || 'https://launchpad.classlink.com/pisd';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const clean = s => String(s || '').replace(/\bBlank\b/g, '').replace(/\s+/g, ' ').trim();
+const PARALLEL = Number(process.env.GB_PARALLEL || 3);
 const num = s => { const m = String(s || '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
-export const isDetailPeriod = l => /^NW\d/i.test(l) || /^(Q|T|P)\d/i.test(l);
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const isDetailPeriod = l => /^(NW|Q|T|PR)\d/i.test(l);
 
-/* Runs inside the Student Grades page. Reads the header labels and every class row. */
-export function readGradesGrid() {
-  const txt = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\bBlank\b/g, '').replace(/\s+/g, ' ').trim();
-  const cellsOf = r => Array.from(r.querySelectorAll(':scope > td, :scope > th, :scope > [role=cell], :scope > [role=gridcell], :scope > [role=columnheader], :scope > [role=rowheader]'));
-  const rows = Array.from(document.querySelectorAll('main tr, main [role=row]'));
-  let heads = null;
-  for (const r of rows) {
-    const t = cellsOf(r).map(txt);
-    if (t.some(x => /^class$/i.test(x)) && t.some(x => /^(NW|Q|S|FIN)/i.test(x))) { heads = t; break; }
+/* One Chromium stays running between sign-ins, so each refresh skips the browser start-up. */
+let browserP = null;
+export function getBrowser() {
+  if (!browserP) {
+    browserP = chromium.launch({
+      headless: true,
+      executablePath: process.env.CHROME_PATH || undefined,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote', '--disable-extensions', '--mute-audio']
+    }).then(b => { b.on('disconnected', () => { browserP = null; }); return b; })
+      .catch(e => { browserP = null; throw e; });
   }
-  if (!heads) return { heads: null, rows: [] };
-  const seen = new Set();
-  const out = [];
-  for (const r of rows) {
-    const cs = cellsOf(r);
-    if (cs.length < heads.length - 1) continue;
-    const first = cs[0];
-    const btn = first && first.querySelector('button, [role=button], a');
-    if (!btn) continue;
-    const full = txt(btn) || txt(first);
-    const pm = full.match(/^(.*?)\s*(Period\b.*)$/i);
-    const name = pm ? pm[1].trim() : full;
-    const sub = pm ? pm[2].trim() : '';
-    const key = name + '|' + sub;
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    const off = heads.length - cs.length;
-    const vals = {};
-    cs.forEach((c, i) => {
-      const h = heads[i + off];
-      if (!h || i === 0) return;
-      vals[h] = { text: txt(c), link: !!c.querySelector('a, [role=link]') };
-    });
-    out.push({ name, sub, vals });
-  }
-  return { heads, rows: out };
-}
-
-/* Runs inside a Progress Report page. Reads the header, category rows and assignment rows. */
-export function readProgressReport() {
-  const txt = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\bBlank\b/g, '').replace(/\s+/g, ' ').trim();
-  const cellsOf = r => Array.from(r.querySelectorAll(':scope > td, :scope > th, :scope > [role=cell], :scope > [role=gridcell]'));
-  const main = document.querySelector('main') || document.body;
-  const all = txt(main);
-  let pctEl = null;
-  for (const el of main.querySelectorAll('span, div, p, b, strong, td')) {
-    if (el.children.length) continue;
-    if (/^\d{1,3}(\.\d+)?\s*%$/.test(txt(el))) { pctEl = el; break; }
-  }
-  const pm = pctEl ? txt(pctEl).match(/([\d.]+)/) : null;
-  const range = all.match(/(\d{1,2}\/\d{1,2}\/\d{4})\s*-\s*(\d{1,2}\/\d{1,2}\/\d{4})/);
-  let teacher = '';
-  const firstTable = main.querySelector('table, [role=table], [role=grid]');
-  for (const a of main.querySelectorAll('a, [role=link]')) {
-    if (firstTable && firstTable.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) break;
-    const t = txt(a);
-    if (t && !/calculation|grading|print|scale/i.test(t)) { teacher = t; break; }
-  }
-  const asg = [], cats = [];
-  let cat = '';
-  for (const r of main.querySelectorAll('tr, [role=row]')) {
-    const cs = cellsOf(r);
-    if (cs.length < 4) continue;
-    const t = cs.map(txt);
-    if (/^description$/i.test(t[1]) || t.includes('Description')) continue;
-    const di = t.findIndex(x => /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(x));
-    const pi = t.findIndex(x => /(\d|\*)\s*\/\s*\d/.test(x) && !/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(x));
-    const si = t.findIndex(x => /%$/.test(x));
-    const flags = cs[0] ? (Array.from(cs[0].querySelectorAll('[aria-label],[title],img[alt]')).map(e => e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('alt')).join(' ') + ' ' + txt(cs[0])) : '';
-    const name = t[1] || '';
-    let e = null, p = null;
-    if (pi >= 0) { const m = t[pi].match(/([\d.]+|\*)\s*\/\s*([\d.]+)/); if (m) { e = m[1] === '*' ? null : parseFloat(m[1]); p = parseFloat(m[2]); } }
-    if (di < 0) {
-      cat = name || 'Other';
-      cats.push({ name: cat, weight: null, pct: si >= 0 ? parseFloat(t[si]) : null, e, p });
-      continue;
-    }
-    const score = si >= 0 ? t[si] : '';
-    asg.push({
-      d: t[di], n: name, cat, g: score, pct: score && /\d/.test(score) ? parseFloat(score) : null,
-      e, p, miss: /missing/i.test(flags + ' ' + t.join(' ')),
-      nc: /no ?count|exempt|excused/i.test(flags), abs: /absent/i.test(flags)
-    });
-  }
-  return { teacher, pct: pm ? parseFloat(pm[1]) : null, start: range ? range[1] : '', end: range ? range[2] : '', cats, asg };
-}
-
-/* Runs inside the Calculations dialog. Reads category weights. */
-export function readWeights() {
-  const txt = n => (n ? (n.innerText || n.textContent || '') : '').replace(/\s+/g, ' ').trim();
-  const dlg = document.querySelector('[role=dialog], dialog');
-  if (!dlg) return [];
-  const out = [];
-  for (const r of dlg.querySelectorAll('tr, [role=row]')) {
-    const t = Array.from(r.querySelectorAll(':scope > td, :scope > [role=cell], :scope > [role=gridcell]')).map(txt);
-    if (t.length >= 3 && t[0] && /^\d+(\.\d+)?$/.test(t[1])) out.push({ name: t[0], weight: parseFloat(t[1]) });
-  }
-  return out;
+  return browserP;
 }
 
 async function fillFirst(page, sels, value) {
@@ -117,27 +33,34 @@ async function fillFirst(page, sels, value) {
   return false;
 }
 
-export async function scrape(username, password, { step = () => {}, details = 'current' } = {}) {
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.CHROME_PATH || undefined,
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote']
-  });
+function summary(text) {
+  const t = parseTree(text);
+  const count = r => find(t, n => n.role === r).length;
+  return { rows: count('row'), cells: count('cell'), columnheaders: find(t, n => n.role === 'columnheader').map(n => clean(n.name)).slice(0, 14), tables: count('table'), grids: count('grid') };
+}
+
+export async function scrape(username, password, { step = () => {}, partial = () => {}, details = 'current' } = {}) {
+  let stage = 'start';
+  const say = (label, pct) => { stage = label; step(label, pct); };
+  say('Starting up', 3);
+  const browser = await getBrowser();
   const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'America/Chicago' });
   await ctx.route('**/*', r => ['image', 'font', 'media'].includes(r.request().resourceType()) ? r.abort() : r.continue());
   ctx.setDefaultTimeout(45000);
   const page = await ctx.newPage();
+  let sky = null;
   try {
-    step('Signing in to Webdesk');
+    say('Opening Webdesk', 6);
     await page.goto(LAUNCHPAD, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /PISD Network Login/i }).click();
     await page.waitForURL(/adfs|dirsync\.pisd\.edu/i);
-    await page.waitForLoadState('domcontentloaded');
+    say('Signing in to Plano ISD', 14);
+    await page.locator('#userNameInput, input[name=UserName], input[type=password]').first().waitFor();
     const okU = await fillFirst(page, ['#userNameInput', 'input[name=UserName]', 'input[placeholder*="FirstName" i]', 'input[type=email]'], username);
     const okP = await fillFirst(page, ['#passwordInput', 'input[name=Password]', 'input[type=password]'], password);
     if (!okU || !okP) throw new ScrapeError('Could not find the Plano sign-in boxes.');
-    const sub = page.locator('#submitButton, span#submitButton, input[type=submit], button[type=submit]').first();
-    await sub.click();
+    await page.locator('#submitButton, input[type=submit], button[type=submit]').first().click();
+    say('Checking your password', 24);
     const outcome = await Promise.race([
       page.waitForURL(/myapps\.classlink\.com/i, { timeout: 60000 }).then(() => 'ok'),
       page.waitForFunction(() => {
@@ -148,81 +71,116 @@ export async function scrape(username, password, { step = () => {}, details = 'c
     if (outcome === 'bad') throw new AuthError('Wrong username or password.');
     if (outcome !== 'ok') throw new ScrapeError('Webdesk sign-in took too long or asked for something extra.');
 
-    step('Opening Skyward');
+    say('Opening Skyward', 36);
     const search = page.getByRole('combobox', { name: /Search/i }).first();
     await search.waitFor();
     await search.fill('Skyward');
     const opt = page.getByRole('option', { name: /^\s*Skyward\s*$/i }).first();
     await opt.waitFor();
-    const [sky] = await Promise.all([ctx.waitForEvent('page', { timeout: 60000 }), opt.click()]);
+    const popup = ctx.waitForEvent('page', { timeout: 60000 });
+    await opt.click();
+    sky = await popup;
     await sky.waitForURL(/PlanoISDTXSky\/Home/i, { timeout: 90000 });
-    await sky.waitForLoadState('domcontentloaded');
-
-    step('Reading your grades');
+    say('Opening Student Grades', 50);
     await sky.getByRole('link', { name: /Student Grades/i }).first().click();
     await sky.waitForURL(/Grading\/StudentSection/i);
-    await sky.waitForFunction(() => /Period/i.test((document.querySelector('main') || document.body).innerText), null, { timeout: 60000 });
-    await sky.waitForTimeout(800);
-    const grid = await sky.evaluate(readGradesGrid);
-    if (!grid.heads || !grid.rows.length) throw new ScrapeError('Could not read the Student Grades table.');
 
-    const periods = grid.heads.filter(h => h && !/^(class|missing)/i.test(h));
+    say('Reading your grades', 58);
+    let grid = null, snap = '';
+    for (let i = 0; i < 40; i++) {
+      snap = await sky.locator('main').first().ariaSnapshot().catch(() => '');
+      grid = parseGrades(snap);
+      if (grid.heads && grid.rows.length) break;
+      await sky.waitForTimeout(750);
+    }
+    if (!grid.heads || !grid.rows.length) {
+      console.error('grid diag', JSON.stringify(summary(snap)));
+      throw new ScrapeError('Could not read the Student Grades table.');
+    }
+
+    const periods = grid.heads.filter(h => h && !/^(class|missing)$/i.test(h));
     const classes = grid.rows.map((r, i) => {
       const pm = r.sub.match(/Period\s*(\S+)/i);
-      const tail = r.sub.split('-').slice(1).join('-').trim();
-      const missH = grid.heads.find(h => /^missing/i.test(h));
       return {
         id: 'c' + i + '-' + r.name.replace(/[^A-Z0-9]+/gi, '').slice(0, 24),
-        name: r.name, period: pm ? pm[1] : '', time: tail, teacher: '',
-        missing: missH && r.vals[missH] ? num(r.vals[missH].text) || 0 : 0,
+        name: r.name, period: pm ? pm[1] : '', time: r.sub.split('-').slice(1).join('-').trim(), teacher: '',
+        missing: r.vals.Missing ? num(r.vals.Missing.text) || 0 : 0,
         terms: periods.filter(p => r.vals[p] && r.vals[p].text).map(p => ({
-          bucket: p, label: p, letter: r.vals[p].text, pct: num(r.vals[p].text), cats: [], asg: [], _link: r.vals[p].link
+          bucket: p, label: p, letter: r.vals[p].text, pct: num(r.vals[p].text), cats: [], asg: [],
+          _link: r.vals[p].link, _idx: r.vals[p].idx, _row: r
         }))
       };
     });
+    const strip = () => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
+      classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _idx, _row, ...t }) => t) })) });
+    partial(strip());
+    say('Got your grades', 66);
 
     const withGrades = periods.filter(p => isDetailPeriod(p) && classes.some(c => c.terms.some(t => t.label === p)));
     const want = details === 'all' ? withGrades : withGrades.slice(-1);
     const jobs = [];
-    classes.forEach((c, ci) => c.terms.forEach(t => { if (want.includes(t.label) && t._link) jobs.push([ci, t]); }));
-    let n = 0;
-    for (const [ci, t] of jobs) {
-      const c = classes[ci];
-      n++;
-      step('Reading assignments (' + n + ' of ' + jobs.length + ')');
+    classes.forEach(c => c.terms.forEach(t => { if (want.includes(t.label) && t._link) jobs.push([c, t]); }));
+
+    const TOTAL = jobs.length;
+    let done = 0, lock = Promise.resolve();
+    const openReport = async t => {
+      let release;
+      const prev = lock;
+      lock = new Promise(r => { release = r; });
+      await prev;
       try {
-        const row = sky.locator('main tr, main [role=row]').filter({ hasText: c.name }).filter({ has: sky.locator('a, [role=link]') }).first();
-        const col = grid.heads.indexOf(t.label);
-        const cells = row.locator(':scope > td, :scope > [role=cell], :scope > [role=gridcell]');
-        const off = grid.heads.length - await cells.count();
-        const link = cells.nth(col - off).locator('a, [role=link]').first();
-        const [pr] = await Promise.all([ctx.waitForEvent('page', { timeout: 30000 }), link.click()]);
-        await pr.waitForLoadState('domcontentloaded');
-        await pr.waitForFunction(() => /Description/i.test((document.querySelector('main') || document.body).innerText), null, { timeout: 30000 });
-        await pr.waitForTimeout(400);
-        const rep = await pr.evaluate(readProgressReport);
+        const r = t._row;
+        const row = sky.getByRole('row')
+          .filter({ has: sky.getByRole('button', { name: new RegExp('^\\s*' + esc(r.name) + '\\s*' + esc(r.sub)) }) })
+          .filter({ has: sky.getByRole('link') }).first();
+        const link = row.getByRole('cell').nth(t._idx).getByRole('link').first();
+        const pop = ctx.waitForEvent('page', { timeout: 30000 });
+        await link.click();
+        return await pop;
+      } finally { release(); }
+    };
+    const work = async () => {
+      for (;;) {
+        const job = jobs.shift();
+        if (!job) return;
+        const [c, t] = job;
+        let pr = null;
         try {
-          await pr.getByRole('button', { name: /Calculation/i }).first().click({ timeout: 8000 });
-          await pr.locator('[role=dialog], dialog').first().waitFor({ timeout: 8000 });
-          await pr.waitForTimeout(300);
-          const w = await pr.evaluate(readWeights);
-          rep.cats.forEach(k => { const m = w.find(x => x.name.toLowerCase() === k.name.toLowerCase()); if (m) k.weight = m.weight; });
-        } catch (e) { /* weights are optional */ }
-        await pr.close();
-        if (rep.teacher && !c.teacher) c.teacher = rep.teacher;
-        if (rep.pct != null) t.pct = rep.pct;
-        t.start = rep.start; t.end = rep.end;
-        t.cats = rep.cats.filter(k => rep.asg.some(a => a.cat === k.name));
-        t.asg = rep.asg;
-      } catch (e) {
-        t.err = true;
+          pr = await openReport(t);
+          await pr.getByText(/Description/).first().waitFor({ timeout: 30000 });
+          const rep = parseReport(await pr.locator('main').first().ariaSnapshot());
+          try {
+            await pr.getByRole('button', { name: /Calculation/i }).first().click({ timeout: 8000 });
+            const dlg = pr.getByRole('dialog').first();
+            await dlg.getByRole('row').nth(1).waitFor({ timeout: 8000 });
+            const w = parseWeights(await dlg.ariaSnapshot());
+            rep.cats.forEach(k => { const m = w.find(x => x.name.toLowerCase() === k.name.toLowerCase()); if (m) k.weight = m.weight; });
+          } catch (e) { /* weights are optional */ }
+          if (rep.teacher && !c.teacher) c.teacher = rep.teacher;
+          if (rep.pct != null) t.pct = rep.pct;
+          t.start = rep.start; t.end = rep.end;
+          t.cats = rep.cats.filter(k => rep.asg.some(a => a.cat === k.name));
+          t.asg = rep.asg;
+        } catch (e) {
+          t.err = true;
+          console.error('report failed:', e && e.message && e.message.split('\n')[0]);
+        } finally {
+          if (pr) await pr.close().catch(() => {});
+          done++;
+          say('Reading assignments (' + done + ' of ' + TOTAL + ')', 66 + Math.round(done / Math.max(1, TOTAL) * 32));
+        }
       }
+    };
+    if (jobs.length) {
+      say('Reading assignments (0 of ' + jobs.length + ')', 66);
+      await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
     }
-    classes.forEach(c => c.terms.forEach(t => { delete t._link; }));
-    step('Done');
-    return { v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods, classes };
+    say('Done', 100);
+    return strip();
+  } catch (e) {
+    if (!(e instanceof AuthError)) console.error('failed at stage:', stage, '-', e && e.message && e.message.split('\n')[0]);
+    throw e;
   } finally {
     await ctx.close().catch(() => {});
-    await browser.close().catch(() => {});
   }
 }

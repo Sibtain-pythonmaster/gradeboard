@@ -1,0 +1,140 @@
+import { parseGrades, parseReport, parseWeights } from '../aria.js';
+// Real snapshot shapes copied from the Plano Skyward pages (with [ref] markers, as the cloud browser printed them)
+const grid = `- main [ref=a]:
+  - region "Student Sections" [ref=b]:
+    - table [ref=c]:
+      - rowgroup [ref=d]:
+        - row "Class Missing Assignments NW1 NW2 SE1 S1 NW3 NW4 SE2 S2 FIN" [ref=e]:
+          - columnheader "Class" [ref=f]:
+            - button "Class, sortable" [ref=g]
+          - columnheader "Missing Assignments" [ref=h]
+          - columnheader "NW1" [ref=i]
+          - columnheader "NW2 Current grading period" [ref=j]
+          - columnheader "SE1" [ref=k]
+          - columnheader "S1"
+          - columnheader "NW3"
+          - columnheader "NW4"
+          - columnheader "SE2"
+          - columnheader "S2"
+          - columnheader "FIN"
+    - table [ref=p2e01376]:
+      - rowgroup [ref=p2e01377]:
+        - row "ALGEBRA II H Period 1 - Year Blank 91 95 75 90 Blank Blank Blank Blank 90" [ref=p2e01378]:
+          - cell "ALGEBRA II H Period 1 - Year" [ref=p2e01379]:
+            - button "ALGEBRA II H Period 1 - Year" [ref=p2e01381]:
+              - generic [ref=p2e01382]: ALGEBRA II H
+              - generic [ref=p2e01383]: Period 1 - Year
+          - cell "Blank" [ref=p2e01384]:
+            - generic [ref=p2e01385]: Blank
+          - cell "91" [ref=p2e01386]:
+            - link "91" [ref=p2e01388]:
+              - /url: javascript:void(0)
+          - cell "95" [ref=p2e01389]:
+            - link "95" [ref=p2e01391]
+          - cell "75":
+            - link "75"
+          - cell "90":
+            - link "90"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "90":
+            - link "90"
+        - row "ADVISORY 10 Period 5 - Year Blank Blank Blank Blank Blank Blank Blank Blank Blank Blank":
+          - cell "ADVISORY 10 Period 5 - Year":
+            - button "ADVISORY 10 Period 5 - Year"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+          - cell "Blank"
+    - table [ref=p2e01673]:
+      - rowgroup [ref=p2e01674]:
+        - row [ref=p2e01675]:
+          - cell [ref=p2e01676]:
+            - button [ref=p2e01678] [cursor=pointer]:
+              - generic [ref=p2e01679]: ALGEBRA II H
+              - generic [ref=p2e01680]: Period 1 - Year`;
+const g = parseGrades(grid);
+console.log(g.heads.join(','));
+g.rows.forEach(r => console.log(r.name, '|', r.sub, '|', Object.entries(r.vals).filter(([k,v])=>v.text).map(([k,v])=>k+'='+v.text+(v.link?'*':'')+'@'+v.idx).join(' ')));
+const rep = `- main [ref=p3e01817]:
+  - generic [ref=p3e01820]:
+    - generic [ref=p3e01821]:
+      - generic [ref=p3e01822]:
+        - generic [ref=p3e01823]:
+          - generic [ref=p3e01824]: ALGEBRA II H
+          - link "M Maghazy" [ref=p3e01826]:
+            - /url: javascript:void(0)
+          - generic [ref=p3e01827]: Period 1 - Year
+        - generic [ref=p3e01828]:
+          - generic [ref=p3e01829]: NW2
+          - generic [ref=p3e01830]: 10/19/2026-12/18/2026
+        - generic [ref=p3e01831]:
+          - generic [ref=p3e01832]:
+            - generic [ref=p3e01833]: "95"
+            - button "View Grade Information" [ref=p3e01834]
+          - generic [ref=p3e01835]: 94.85 %
+      - button "View Calculation Details" [ref=p3e01838]:
+        - generic [ref=p3e01839] [cursor=pointer]: Calculations
+    - generic [ref=p3e01848]:
+      - table [ref=p3e01851]:
+        - rowgroup [ref=p3e01852]:
+          - row "Description Due Date Score Points Earned Attempts" [ref=p3e01853]:
+            - columnheader [ref=p3e01854]
+            - columnheader "Description" [ref=p3e01859]
+      - table [ref=p3e01887]:
+        - rowgroup [ref=p3e01888]:
+          - row "Blank Major Grades Blank 92.50% 185.00 / 200.00 Blank" [ref=p3e01889]:
+            - cell "Blank" [ref=p3e01890]
+            - cell "Major Grades" [ref=p3e01892]:
+              - button "Major Grades" [ref=p3e01894]
+            - cell "Blank" [ref=p3e01895]
+            - cell "92.50%" [ref=p3e01897]
+            - cell "185.00 / 200.00" [ref=p3e01899]
+            - cell "Blank" [ref=p3e01901]
+          - row "Blank Topic 3 Unit Test 11/05/2026 94.00% 94.00 / 100.00 1" [ref=p3e01903]:
+            - cell "Blank" [ref=p3e01904]
+            - cell "Topic 3 Unit Test" [ref=p3e01905]:
+              - link "Topic 3 Unit Test" [ref=p3e01907]
+            - cell "11/05/2026" [ref=p3e01908]
+            - cell "94.00%" [ref=p3e01910]
+            - cell "94.00 / 100.00" [ref=p3e01912]
+            - cell "1" [ref=p3e01914]:
+              - link "1" [ref=p3e01916]
+          - row "Blank Minor Grades Blank 96.88% 775.00 / 800.00 Blank":
+            - cell "Blank"
+            - cell "Minor Grades":
+              - button "Minor Grades"
+            - cell "Blank"
+            - cell "96.88%"
+            - cell "775.00 / 800.00"
+            - cell "Blank"
+          - 'row "Blank HW #1 10/23/2026 100.00% 100.00 / 100.00 1" [ref=p3e01945]':
+            - cell "Blank"
+            - 'cell "HW #1" [ref=p3e01947]':
+              - 'link "HW #1" [ref=p3e01949]'
+            - cell "10/23/2026"
+            - cell "100.00%"
+            - cell "100.00 / 100.00"
+            - cell "1":
+              - link "1"`;
+console.log(JSON.stringify(parseReport(rep)));
+console.log(JSON.stringify(parseWeights(`- dialog "Calculations":
+  - table:
+    - rowgroup:
+      - row "Major Grades 60.00 60.00 92.50 92.50 X 60.00% 55.50":
+        - cell "Major Grades"
+        - cell "60.00"
+        - cell "60.00"
+        - cell "92.50"
+      - row "Minor Grades 40.00 40.00 96.88":
+        - cell "Minor Grades"
+        - cell "40.00"
+        - cell "40.00"`)));

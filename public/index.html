@@ -51,7 +51,10 @@ header .btn{background:#fff;color:var(--blue2)}
 .terms .chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 .terms .chip[aria-pressed=true]{background:#fff;color:var(--blue2);border-color:#fff}
 .demo{background:var(--acc);color:#2a0d05;font-size:14px;font-weight:600;text-align:center;padding:8px 16px}
-.sync{background:var(--soft);color:var(--ink);font-size:14px;font-weight:600;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 16px}
+.sync{background:var(--soft);color:var(--ink);font-size:14px;font-weight:600;padding:8px max(16px,4vw)}
+.sync-row{display:flex;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto}
+.sbar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;max-width:1240px;margin:6px auto 0}
+.sbar i{display:block;height:100%;width:0;background:var(--blue);border-radius:6px;transition:width .5s ease}
 .sync[hidden]{display:none}
 .spin{width:16px;height:16px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--blue);animation:sp 1s linear infinite;flex:none}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -80,7 +83,7 @@ header .btn{background:#fff;color:var(--blue2)}
   </div>
 </header>
 <div class="demo" id="demo" hidden>These are sample grades. <button id="demo-go">Sign in with your PISD account</button> to see yours.</div>
-<div class="sync" id="sync" hidden role="status"><span class="spin" aria-hidden="true"></span><span id="sync-t">Updating your grades…</span></div>
+<div class="sync" id="sync" hidden role="status"><div class="sync-row"><span id="sync-t">Updating your grades…</span><b id="sync-p">0%</b></div><div class="sbar"><i id="sync-bar"></i></div></div>
 
 <style>
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -232,8 +235,10 @@ section[data-view].on{display:block}
 .prog{margin-top:14px;display:none}
 .prog.on{display:block}
 .track{height:10px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:8px}
-.track i{display:block;height:100%;width:30%;background:var(--blue);border-radius:9px;animation:slide 1.4s ease-in-out infinite}
-@keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}
+.track{height:12px}
+.track i{display:block;height:100%;width:0;background:var(--blue);border-radius:9px;transition:width .5s ease}
+.prow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.prow b{font-size:22px}
 .msg{font-weight:600;margin-top:10px}
 .danger{background:none;border:1px solid var(--line);color:var(--gf);border-radius:12px;min-height:44px;padding:8px 14px;font-weight:600}
 .facts{margin:0;padding-left:20px}
@@ -261,7 +266,7 @@ section[data-view].on{display:block}
         <p class="muted" id="acct-line" style="margin:8px 0 14px"></p>
         <div class="acct"><button class="btn" id="a-refresh">Refresh grades now</button><button class="btn ghost" id="a-all">Load all grading periods</button><button class="danger" id="a-out">Sign out</button></div>
       </div>
-      <div class="prog" id="prog"><div class="small" id="prog-t">Starting…</div><div class="track"><i></i></div><div class="small muted" style="margin-top:6px">This takes about a minute: it signs in to Webdesk, opens Skyward and reads each class.</div></div>
+      <div class="prog" id="prog"><div class="prow"><span class="small" id="prog-t">Starting…</span><b class="num" id="prog-p">0%</b></div><div class="track" role="progressbar" aria-label="Loading your grades" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prog-bar"><i id="prog-fill"></i></div><div class="small muted" style="margin-top:6px">Your grades show up about halfway through; assignments fill in after.</div></div>
       <div class="msg" id="lmsg" role="status"></div>
     </div>
     <div class="panel" style="margin-top:0">
@@ -831,10 +836,17 @@ function acceptData(d) {
   if (!keepTerm) S.term = defaultTerm();
   return true;
 }
-function setBusy(on, step) {
+function setBusy(on, step, pct) {
   busy = on;
   $('#sync').hidden = !on;
-  if (step) { $('#sync-t').textContent = step + '…'; $('#prog-t').textContent = step + '…'; }
+  if (step) { $('#sync-t').textContent = step === 'Done' ? 'Done' : step + '…'; $('#prog-t').textContent = $('#sync-t').textContent; }
+  if (pct != null) {
+    const p = Math.max(0, Math.min(100, Math.round(pct))) + '%';
+    $('#sync-p').textContent = p; $('#prog-p').textContent = p;
+    $('#sync-bar').style.width = p; $('#prog-fill').style.width = p;
+    $('#prog-bar').setAttribute('aria-valuenow', parseInt(p));
+  }
+  if (!on) { ['#sync-bar', '#prog-fill'].forEach(x => { $(x).style.width = '0%'; }); $('#sync-p').textContent = '0%'; $('#prog-p').textContent = '0%'; }
   $('#prog').classList.toggle('on', on);
   ['l-go', 'a-refresh', 'a-all'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = on; });
   $('#go-connect').disabled = on;
@@ -851,22 +863,30 @@ function renderAccount() {
 async function runRefresh(body, quiet) {
   if (busy) return;
   $('#lmsg').textContent = ''; $('#lmsg').className = 'msg';
-  setBusy(true, 'Starting');
+  setBusy(true, 'Starting', 1);
   try {
     const r = await fetch('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.job) throw Object.assign(new Error(j.error || 'The server didn\u2019t answer. It may be waking up; try again in a minute.'), { signout: j.signout });
     for (;;) {
-      await new Promise(res => setTimeout(res, 1500));
+      await new Promise(res => setTimeout(res, 1000));
       const q = await fetch('/api/job/' + j.job);
       const s2 = await q.json().catch(() => ({}));
       if (!q.ok) throw new Error(s2.error || 'Lost track of the refresh. Try again.');
-      if (s2.step) setBusy(true, s2.step);
+      if (s2.step) setBusy(true, s2.step, s2.pct);
+      if (s2.partial && acceptData(s2.partial)) {
+        S.wi = {};
+        if (S.tab === 'account') location.hash = '#grades';
+        render();
+        toast('Grades are in. Loading assignments…');
+      }
       if (!s2.done) continue;
       if (s2.error) throw Object.assign(new Error(s2.error), { signout: s2.signout });
       if (s2.token) { token = s2.token; ls.set(K.tok, token); }
       acceptData(s2.data);
       S.wi = {};
+      setBusy(true, 'Done', 100);
+      await new Promise(res => setTimeout(res, 500));
       setBusy(false);
       toast('Grades updated');
       if (S.tab === 'account') location.hash = '#grades';
