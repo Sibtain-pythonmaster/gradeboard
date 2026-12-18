@@ -1,0 +1,28 @@
+import http from 'http';
+const B = '<span>Blank</span>';
+const gc = (v, c, p) => v ? `<td><a href="javascript:void(0)" onclick="window.open('/PlanoISDTXSky/Gradebook/ProgressReport/x?c=${c}&p=${p}')">${v}</a></td>` : `<td>${B}</td>`;
+const H = ['NW1','NW2','SE1','S1','NW3','NW4','SE2','S2','FIN'];
+const classes = [['ALGEBRA II H','Period 1 - Year',['91','95','75','90','','','','','90']],['ADVISORY 10','Period 5 - Year',['','','','','','','','','']],['WORLD HISTORY AP','Period 6 - Year',['85','89','82','86','','','','','86']]];
+const page = (b, t='x') => `<!doctype html><html><head><title>${t}</title></head><body>${b}</body></html>`;
+const R = {
+  '/pisd': page(`<button onclick="location='/adfs/ls/idpinitiatedsignon.aspx'">PISD Network Login</button>`),
+  '/adfs/ls/idpinitiatedsignon.aspx': page(`<input id="userNameInput"><input id="passwordInput" type="password"><span id="submitButton" role="button" onclick="setTimeout(()=>{if(passwordInput.value==='good'&&userNameInput.value==='Test.User')location='/myapps.classlink.com/home';else errorText.textContent='Incorrect user ID or password.'},300)">Sign in</span><span id="errorText"></span>`),
+  '/myapps.classlink.com/home': page(`<input role="combobox" aria-label="Search All Apps" oninput="lb.hidden=!/sky/i.test(this.value)"><div role="listbox" id="lb" hidden><div role="option" onclick="window.open('/PlanoISDTXSkySTS/SSO');">Skyward</div></div>`),
+  '/PlanoISDTXSkySTS/SSO': page(`<script>setTimeout(()=>location='/PlanoISDTXSky/Home/StudentAccess/Home?p=1',400)</script>Redirecting`),
+  '/PlanoISDTXSky/Home/StudentAccess/Home': page(`<main><a href="javascript:void(0)" onclick="location='/PlanoISDTXSky/Grading/StudentSection/StudentAccess?w=1'">Student Grades</a></main>`),
+  '/PlanoISDTXSky/Grading/StudentSection/StudentAccess': page(`<main id="m"></main><script>setTimeout(()=>{m.innerHTML=\`<table><thead><tr><th>Class</th><th>Missing Assignments</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr></thead></table><table><tbody>${classes.map(([n,p,v],ci)=>`<tr><td><button><span>${n}</span><span>${p}</span></button></td><td>${ci==2?'1':B}</td>${v.map((x,i)=>gc(x,ci,H[i])).join('')}</tr>`).join('')}</tbody></table>\`},700)</script>`),
+};
+const report = (c, p) => page(`<main><div><span>CLASS ${c}</span><a href="#">M Teacher${c}</a><span>Period 1 - Year</span><span>${p}</span><span>10/19/2026-12/18/2026</span><span>95</span><span>94.85 %</span><button onclick="d.hidden=false">Calculations</button></div>
+<table><tr><th></th><th>Description</th><th>Due Date</th><th>Score</th><th>Points Earned</th><th>Attempts</th></tr></table><table><tbody>
+<tr><td>${B}</td><td><button>Major Grades</button></td><td>${B}</td><td>92.50%</td><td>185.00 / 200.00</td><td>${B}</td></tr>
+<tr><td>${B}</td><td><a>Unit Test ${p}</a></td><td>11/05/2026</td><td>94.00%</td><td>94.00 / 100.00</td><td><a>1</a></td></tr>
+<tr><td>${B}</td><td><a>Test 2</a></td><td>12/04/2026</td><td>91.00%</td><td>91.00 / 100.00</td><td><a>1</a></td></tr>
+<tr><td>${B}</td><td><button>Minor Grades</button></td><td>${B}</td><td>96.88%</td><td>775.00 / 800.00</td><td>${B}</td></tr>
+<tr><td>${B}</td><td><a>HW 1</a></td><td>10/23/2026</td><td>100.00%</td><td>100.00 / 100.00</td><td><a>1</a></td></tr>
+</tbody></table></main><div role="dialog" id="d" hidden><table><tr><td>Major Grades</td><td>60.00</td><td>60.00</td></tr><tr><td>Minor Grades</td><td>40.00</td><td>40.00</td></tr></table></div>`);
+http.createServer((q, s) => {
+  const u = new URL(q.url, 'http://x');
+  if (u.pathname.includes('/ProgressReport/')) { s.end(report(u.searchParams.get('c'), u.searchParams.get('p'))); return; }
+  const b = R[u.pathname]; if (!b) { s.statusCode = 404; s.end('nf'); return; }
+  s.setHeader('content-type','text/html'); s.end(b);
+}).listen(9999, () => console.log('mock up'));

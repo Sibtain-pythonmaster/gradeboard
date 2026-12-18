@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: gradeboard
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: GB_KEY
+        generateValue: true
