@@ -1,8 +1,45 @@
 import { chromium } from 'playwright';
-import { parseGrades, parseReport, parseWeights, parseTree, find, clean } from './aria.js';
+import { parseGrades, parseReport, parseWeights, parseTree, find, walk, clean } from './aria.js';
 
 export class AuthError extends Error {}
-export class ScrapeError extends Error {}
+
+/* Each step of the flow, and what a student sees if it fails there. */
+export const STAGES = {
+  start: 'Couldn’t start the grade reader',
+  webdesk: 'Couldn’t open Webdesk',
+  signin: 'Couldn’t sign in to Plano ISD',
+  skyward: 'Couldn’t open Skyward',
+  gradesPage: 'Couldn’t open the Student Grades page',
+  grades: 'Couldn’t read your grades',
+  details: 'Couldn’t read your assignments'
+};
+const REASONS = {
+  timeout: 'the page took too long to load',
+  network: 'the site couldn’t be reached',
+  closed: 'the page closed unexpectedly',
+  layout: 'the page looked different than expected',
+  stuck: 'it took too long or asked for something extra',
+  other: 'something unexpected happened'
+};
+/* message is safe to show; stage/step/reason/api are safe to log (no student data). */
+export class ScrapeError extends Error {
+  constructor(stage, reason, info = {}) {
+    const s = STAGES[stage] ? stage : 'start', r = REASONS[reason] ? reason : 'other';
+    super(STAGES[s] + ': ' + REASONS[r] + '. ' + (r === 'layout' ? 'If this keeps happening, Skyward or Webdesk may have changed.' : 'Try again in a minute.'));
+    Object.assign(this, { stage: s, reason: r }, info);
+  }
+}
+/* Sort an error into a reason without keeping its text: Playwright messages can quote
+   selectors built from class names, and URLs can carry session ids. */
+export function classify(e) {
+  const m = String(e && e.message || '');
+  if (e && e.name === 'TimeoutError' || /Timeout \d+ms exceeded/.test(m)) return 'timeout';
+  if (/net::ERR_|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN/.test(m)) return 'network';
+  if (/has been closed|Target closed|Browser closed/i.test(m)) return 'closed';
+  return 'other';
+}
+/* Just the Playwright call that threw, e.g. "locator.click". */
+export const apiOf = e => { const m = String(e && e.message || '').match(/^([a-z]+\.[a-z]+):/i); return m ? m[1] : 'other'; };
 
 const LAUNCHPAD = process.env.GB_LAUNCHPAD || 'https://launchpad.classlink.com/pisd';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -33,34 +70,63 @@ async function fillFirst(page, sels, value) {
   return false;
 }
 
-function summary(text) {
+/* Accessibility snapshot of the page's <main>, or <body> if it has none. Short timeout so a
+   missing element can't stall a job for the 45 s default. */
+async function snapOf(p, timeout = 3000) {
+  const main = p.locator('main').first();
+  const target = await main.count().catch(() => 0) ? main : p.locator('body');
+  return target.ariaSnapshot({ timeout }).catch(() => '');
+}
+
+const DIAG_ROLES = ['main', 'table', 'grid', 'row', 'cell', 'gridcell', 'columnheader', 'link', 'button', 'textbox', 'combobox', 'option', 'dialog', 'heading'];
+/* Safe diagnostics only: role counts, column-header labels, frame count. No names or grades. */
+export function summary(text) {
   const t = parseTree(text);
-  const count = r => find(t, n => n.role === r).length;
-  return { rows: count('row'), cells: count('cell'), columnheaders: find(t, n => n.role === 'columnheader').map(n => clean(n.name)).slice(0, 14), tables: count('table'), grids: count('grid') };
+  const roles = {};
+  walk(t, n => { if (DIAG_ROLES.includes(n.role)) roles[n.role] = (roles[n.role] || 0) + 1; });
+  return { roles, columnheaders: find(t, n => n.role === 'columnheader').map(n => clean(n.name).slice(0, 40)).filter(Boolean).slice(0, 14) };
+}
+async function diagOf(p) {
+  if (!p || p.isClosed()) return null;
+  return { ...summary(await snapOf(p)), frames: p.frames().length };
 }
 
 export async function scrape(username, password, { step = () => {}, partial = () => {}, details = 'current' } = {}) {
-  let stage = 'start';
-  const say = (label, pct) => { stage = label; step(label, pct); };
-  say('Starting up', 3);
-  const browser = await getBrowser();
-  const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'America/Chicago' });
-  await ctx.route('**/*', r => ['image', 'font', 'media'].includes(r.request().resourceType()) ? r.abort() : r.continue());
-  ctx.setDefaultTimeout(45000);
-  const page = await ctx.newPage();
-  let sky = null;
+  const t0 = Date.now();
+  const secs = () => Math.round((Date.now() - t0) / 100) / 10;
+  /* stage = which STAGES entry a failure belongs to; at = the exact sub-step, for the log. */
+  let stage = 'start', at = 'launching the browser';
+  const go = (s, a) => { stage = s; at = a; };
+  const say = (label, pct) => step(label, pct);
+  let ctx = null, page = null, sky = null;
   try {
+    say('Starting up', 3);
+    const browser = await getBrowser();
+    go('start', 'opening a browser context');
+    ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'America/Chicago' });
+    await ctx.route('**/*', r => ['image', 'font', 'media'].includes(r.request().resourceType()) ? r.abort() : r.continue());
+    ctx.setDefaultTimeout(45000);
+    page = await ctx.newPage();
+
     say('Opening Webdesk', 6);
+    go('webdesk', 'loading the Webdesk launchpad');
     await page.goto(LAUNCHPAD, { waitUntil: 'domcontentloaded' });
+    go('webdesk', 'clicking PISD Network Login');
     await page.getByRole('button', { name: /PISD Network Login/i }).click();
+    go('webdesk', 'waiting for the Plano sign-in page');
     await page.waitForURL(/adfs|dirsync\.pisd\.edu/i);
+
     say('Signing in to Plano ISD', 14);
+    go('signin', 'waiting for the sign-in boxes');
     await page.locator('#userNameInput, input[name=UserName], input[type=password]').first().waitFor();
+    go('signin', 'filling the sign-in boxes');
     const okU = await fillFirst(page, ['#userNameInput', 'input[name=UserName]', 'input[placeholder*="FirstName" i]', 'input[type=email]'], username);
     const okP = await fillFirst(page, ['#passwordInput', 'input[name=Password]', 'input[type=password]'], password);
-    if (!okU || !okP) throw new ScrapeError('Could not find the Plano sign-in boxes.');
+    if (!okU || !okP) throw new ScrapeError('signin', 'layout');
+    go('signin', 'clicking Sign in');
     await page.locator('#submitButton, input[type=submit], button[type=submit]').first().click();
     say('Checking your password', 24);
+    go('signin', 'waiting for Webdesk after sign-in');
     const outcome = await Promise.race([
       page.waitForURL(/myapps\.classlink\.com/i, { timeout: 60000 }).then(() => 'ok'),
       page.waitForFunction(() => {
@@ -69,35 +135,43 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       }, null, { timeout: 60000 }).then(() => 'bad')
     ]).catch(() => 'timeout');
     if (outcome === 'bad') throw new AuthError('Wrong username or password.');
-    if (outcome !== 'ok') throw new ScrapeError('Webdesk sign-in took too long or asked for something extra.');
+    if (outcome !== 'ok') throw new ScrapeError('signin', 'stuck');
 
     say('Opening Skyward', 36);
+    go('skyward', 'finding the app search box');
     const search = page.getByRole('combobox', { name: /Search/i }).first();
     await search.waitFor();
     await search.fill('Skyward');
+    go('skyward', 'finding Skyward in the app list');
     const opt = page.getByRole('option', { name: /^\s*Skyward\s*$/i }).first();
     await opt.waitFor();
+    go('skyward', 'waiting for the Skyward tab to open');
     const popup = ctx.waitForEvent('page', { timeout: 60000 });
     await opt.click();
     sky = await popup;
+    go('skyward', 'waiting for the Skyward home page');
     await sky.waitForURL(/PlanoISDTXSky\/Home/i, { timeout: 90000 });
+
     say('Opening Student Grades', 50);
+    go('gradesPage', 'clicking Student Grades');
     await sky.getByRole('link', { name: /Student Grades/i }).first().click();
+    go('gradesPage', 'waiting for the Student Grades page');
     await sky.waitForURL(/Grading\/StudentSection/i);
 
     say('Reading your grades', 58);
-    let grid = null, snap = '';
+    go('grades', 'reading the grade table');
+    let grid = null;
     for (let i = 0; i < 40; i++) {
-      snap = await sky.locator('main').first().ariaSnapshot().catch(() => '');
-      grid = parseGrades(snap);
+      grid = parseGrades(await snapOf(sky));
       if (grid.heads && grid.rows.length) break;
       await sky.waitForTimeout(750);
     }
     if (!grid.heads || !grid.rows.length) {
-      console.error('grid diag', JSON.stringify(summary(snap)));
-      throw new ScrapeError('Could not read the Student Grades table.');
+      at = grid.heads ? 'grade table has headers but no class rows' : 'no grade table headers found';
+      throw new ScrapeError('grades', 'layout');
     }
 
+    go('grades', 'building the class list');
     const periods = grid.heads.filter(h => h && !/^(class|missing)$/i.test(h));
     const classes = grid.rows.map((r, i) => {
       const pm = r.sub.match(/Period\s*(\S+)/i);
@@ -116,13 +190,14 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     partial(strip());
     say('Got your grades', 66);
 
+    go('details', 'choosing which progress reports to open');
     const withGrades = periods.filter(p => isDetailPeriod(p) && classes.some(c => c.terms.some(t => t.label === p)));
     const want = details === 'all' ? withGrades : withGrades.slice(-1);
     const jobs = [];
     classes.forEach(c => c.terms.forEach(t => { if (want.includes(t.label) && t._link) jobs.push([c, t]); }));
 
     const TOTAL = jobs.length;
-    let done = 0, lock = Promise.resolve();
+    let done = 0, failed = 0, lock = Promise.resolve();
     const openReport = async t => {
       let release;
       const prev = lock;
@@ -144,11 +219,13 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         const job = jobs.shift();
         if (!job) return;
         const [c, t] = job;
-        let pr = null;
+        let pr = null, rat = 'opening the progress report tab';
         try {
           pr = await openReport(t);
+          rat = 'waiting for the progress report table';
           await pr.getByText(/Description/).first().waitFor({ timeout: 30000 });
-          const rep = parseReport(await pr.locator('main').first().ariaSnapshot());
+          rat = 'reading the progress report';
+          const rep = parseReport(await snapOf(pr, 10000));
           try {
             await pr.getByRole('button', { name: /Calculation/i }).first().click({ timeout: 8000 });
             const dlg = pr.getByRole('dialog').first();
@@ -163,7 +240,11 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           t.asg = rep.asg;
         } catch (e) {
           t.err = true;
-          console.error('report failed:', e && e.message && e.message.split('\n')[0]);
+          failed++;
+          /* Never log e.message here: it can quote the row selector, which contains the class name. */
+          const info = { step: rat, reason: classify(e), api: apiOf(e) };
+          if (failed === 1) info.diag = await diagOf(pr);
+          console.error('report failed ' + JSON.stringify(info));
         } finally {
           if (pr) await pr.close().catch(() => {});
           done++;
@@ -172,15 +253,21 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       }
     };
     if (jobs.length) {
+      go('details', 'reading progress reports');
       say('Reading assignments (0 of ' + jobs.length + ')', 66);
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
     }
     say('Done', 100);
+    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL }));
     return strip();
   } catch (e) {
-    if (!(e instanceof AuthError)) console.error('failed at stage:', stage, '-', e && e.message && e.message.split('\n')[0]);
-    throw e;
+    if (e instanceof AuthError) { console.log('scrape stopped: wrong username or password (' + secs() + 's)'); throw e; }
+    const err = e instanceof ScrapeError ? e : new ScrapeError(stage, classify(e));
+    const info = { stage: err.stage, step: at, reason: err.reason, api: e instanceof ScrapeError ? null : apiOf(e), secs: secs() };
+    info.diag = await diagOf(sky && !sky.isClosed() ? sky : page).catch(() => null);
+    console.error('scrape failed ' + JSON.stringify(info));
+    throw err;
   } finally {
-    await ctx.close().catch(() => {});
+    if (ctx) await ctx.close().catch(() => {});
   }
 }

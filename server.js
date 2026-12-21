@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { scrape, AuthError, getBrowser } from './scraper.js';
+import { scrape, AuthError, ScrapeError, apiOf, getBrowser } from './scraper.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -115,9 +115,12 @@ app.post('/api/refresh', (req, res) => {
           b.n++; b.t = Date.now(); badLogins.set(uk, b);
           state.error = 'Wrong PISD username or password.';
           state.signout = fromToken;
+        } else if (e instanceof ScrapeError) {
+          /* The message names the step that failed; scraper.js already logged stage and diagnostics. */
+          state.error = e.message;
         } else {
-          state.error = 'Couldn\u2019t get your grades this time (' + String(e && e.message || 'unknown problem').slice(0, 140) + '). Try again in a minute.';
-          console.error('scrape failed:', e && e.message);
+          state.error = 'Couldn\u2019t get your grades this time. Try again in a minute.';
+          console.error('scrape failed (unexpected) ' + JSON.stringify({ name: e && e.name, api: apiOf(e) }));
         }
       } finally {
         password = null;

@@ -1,3 +1,5 @@
 node_modules
 .env
 *.png
+.claude/settings.local.json
+.claude/hooks/

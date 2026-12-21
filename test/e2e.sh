@@ -1,6 +1,49 @@
-post() { curl -s -X POST localhost:10055/api/refresh -H 'content-type: application/json' -d "$1"; }
-poll() { for i in $(seq 1 60); do r=$(curl -s localhost:10055/api/job/$1); d=$(echo "$r" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const j=JSON.parse(s);process.stdout.write(j.done?"1":"0");console.error(j.step)})'); [ "$d" = 1 ] && { echo "$r"; return; }; sleep 1; done; }
-J=$(post '{"username":"Test.User","password":"good","remember":true}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).job'); R=$(poll $J 2>/tmp/steps.log); sort -u /tmp/steps.log | tr '\n' '|'; echo
-echo "$R" | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const j=JSON.parse(s);if(j.error)console.log("ERR",j.error);const d=j.data;console.log("token?",!!j.token,"periods",d.periods.join(","));d.classes.forEach(c=>console.log(c.name,"|",c.period,c.time,"|",c.teacher,"| missing",c.missing,"|",c.terms.map(t=>t.label+"="+t.pct+(t.asg.length?"("+t.asg.length+" asg, w="+t.cats.map(k=>k.weight).join("/")+")":"")).join(" ")));require("fs").writeFileSync("/tmp/tok",j.token||"")})'
-J=$(post "{\"token\":\"$(cat /tmp/tok)\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).job'); R=$(poll $J 2>/dev/null); echo "token refresh:" $(echo "$R" | node -pe 'const j=JSON.parse(require("fs").readFileSync(0));j.error||("ok, classes="+j.data.classes.length)')
-J=$(post '{"username":"Test.User","password":"nope"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).job'); R=$(poll $J 2>/dev/null); echo "bad pw:" $(echo "$R" | node -pe 'JSON.parse(require("fs").readFileSync(0)).error')
+#!/usr/bin/env bash
+# Full API run against the mock: start `node test/mock.mjs` and the server on :10055 first
+# (see CLAUDE.md). Restart the server between runs: it remembers wrong-password strikes and
+# per-username rate limits. Exits 1 if any check fails.
+BASE=${BASE:-http://localhost:10055}
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+FAILS=0
+check() { if [ "$2" = y ]; then echo "  ok    $1"; else echo "  FAIL  $1"; FAILS=$((FAILS + 1)); fi; }
+# js 'code' runs code with the stdin JSON parsed as j (single quotes only outside the code).
+js() { node -e "let s='';process.stdin.on('data',c=>s+=c).on('end',()=>{let j={};try{j=JSON.parse(s)}catch(e){};$1})"; }
+start() { curl -s -X POST "$BASE/api/refresh" -H 'content-type: application/json' -d "$1" | js 'process.stdout.write(j.job||"none")'; }
+poll() {  # prints the finished job's JSON; step labels go to stderr
+  for i in $(seq 1 150); do
+    r=$(curl -s "$BASE/api/job/$1")
+    d=$(echo "$r" | js 'process.stdout.write(j.done||j.error?"1":"0");if(j.step)console.error(j.step)')
+    [ "$d" = 1 ] && { echo "$r"; return; }
+    sleep 1
+  done
+  echo '{"error":"poll timed out"}'
+}
+run() { poll "$(start "$1")"; }
+
+echo "1. Sign in as Test.User"
+R=$(run '{"username":"Test.User","password":"good","remember":true}' 2>"$T/steps")
+echo "  steps: $(awk '!seen[$0]++' "$T/steps" | tr '\n' '|')"
+echo "$R" | js 'if(j.error)return console.log("  error:",j.error);const d=j.data;console.log("  periods",d.periods.join(","));d.classes.forEach(c=>console.log("  ",c.name,"|",c.period,c.time,"|",c.teacher,"| missing",c.missing,"|",c.terms.map(t=>t.label+"="+t.pct+(t.asg.length?"("+t.asg.length+" asg, w="+t.cats.map(k=>k.weight).join("/")+")":"")).join(" ")))'
+check "3 classes, assignments for the 2 graded ones, weights 60/40, token issued" "$(echo "$R" | js 'const c=(j.data||{}).classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&j.token&&c.length===3&&a.length===2?"y":"n")')"
+TOK=$(echo "$R" | js 'process.stdout.write(j.token||"")')
+
+echo "2. Refresh with the remember-me token"
+R=$(run "{\"token\":\"$TOK\"}" 2>/dev/null)
+check "token refresh returns 3 classes" "$(echo "$R" | js 'process.stdout.write(!j.error&&((j.data||{}).classes||[]).length===3?"y":"n")')"
+
+echo "3. Skyward missing from the app list (waits out a 45 s timeout)"
+R=$(run '{"username":"Test.NoSkyward","password":"good"}' 2>/dev/null)
+echo "$R" | js 'console.log("  error:",j.error)'
+check "error names the Skyward step" "$(echo "$R" | js 'process.stdout.write(/^Couldn’t open Skyward: /.test(j.error||"")?"y":"n")')"
+
+echo "4. Student Grades page without a grade table (about 30 s)"
+R=$(run '{"username":"Test.NoGrades","password":"good"}' 2>/dev/null)
+echo "$R" | js 'console.log("  error:",j.error)'
+check "error names the grade-reading step" "$(echo "$R" | js 'process.stdout.write(/^Couldn’t read your grades: the page looked different/.test(j.error||"")?"y":"n")')"
+
+echo "5. Wrong password"
+R=$(run '{"username":"Test.User","password":"nope"}' 2>/dev/null)
+echo "$R" | js 'console.log("  error:",j.error)'
+check "wrong password is reported as such" "$(echo "$R" | js 'process.stdout.write(j.error==="Wrong PISD username or password."?"y":"n")')"
+
+[ "$FAILS" = 0 ] && echo "All checks passed." || { echo "$FAILS check(s) failed."; exit 1; }

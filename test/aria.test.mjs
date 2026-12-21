@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict';
 import { parseGrades, parseReport, parseWeights } from '../aria.js';
+import { summary, classify, apiOf, ScrapeError } from '../scraper.js';
 // Real snapshot shapes copied from the Plano Skyward pages (with [ref] markers, as the cloud browser printed them)
 const grid = `- main [ref=a]:
   - region "Student Sections" [ref=b]:
@@ -138,3 +140,44 @@ console.log(JSON.stringify(parseWeights(`- dialog "Calculations":
         - cell "Minor Grades"
         - cell "40.00"
         - cell "40.00"`)));
+
+// ---- Checks: any failure throws and the script exits non-zero ----
+assert.deepEqual(g.heads, ['Class', 'Missing', 'NW1', 'NW2', 'SE1', 'S1', 'NW3', 'NW4', 'SE2', 'S2', 'FIN']);
+assert.equal(g.rows.length, 2, 'two classes, the repeated ALGEBRA row is skipped');
+assert.deepEqual([g.rows[0].name, g.rows[0].sub], ['ALGEBRA II H', 'Period 1 - Year']);
+assert.deepEqual(Object.fromEntries(Object.entries(g.rows[0].vals).filter(([, v]) => v.text).map(([k, v]) => [k, [v.text, v.link, v.idx]])),
+  { NW1: ['91', true, 2], NW2: ['95', true, 3], SE1: ['75', true, 4], S1: ['90', true, 5], FIN: ['90', true, 10] });
+assert.equal(Object.values(g.rows[1].vals).filter(v => v.text).length, 0, 'ADVISORY has no grades');
+
+const r = parseReport(rep);
+assert.deepEqual([r.teacher, r.pct, r.start, r.end], ['M Maghazy', 94.85, '10/19/2026', '12/18/2026']);
+assert.deepEqual(r.cats.map(c => [c.name, c.pct, c.e, c.p]), [['Major Grades', 92.5, 185, 200], ['Minor Grades', 96.88, 775, 800]]);
+assert.deepEqual(r.asg.map(a => [a.n, a.d, a.cat, a.pct, a.e, a.p]), [['Topic 3 Unit Test', '11/05/2026', 'Major Grades', 94, 94, 100], ['HW #1', '10/23/2026', 'Minor Grades', 100, 100, 100]]);
+
+assert.deepEqual(parseWeights(`- dialog "Calculations":
+  - table:
+    - row "Major Grades 60.00":
+      - cell "Major Grades"
+      - cell "60.00"
+    - row "Minor Grades 40.00":
+      - cell "Minor Grades"
+      - cell "40.00"`), [{ name: 'Major Grades', weight: 60 }, { name: 'Minor Grades', weight: 40 }]);
+
+// Failure diagnostics: role counts and column headers only, never class names, teachers or scores.
+for (const text of [grid, rep]) {
+  const d = JSON.stringify(summary(text));
+  for (const secret of ['ALGEBRA', 'ADVISORY', 'Maghazy', 'Unit Test', 'HW #1', '94.85', '185.00', '"91"']) assert.ok(!d.includes(secret), 'diag leaks ' + secret + ': ' + d);
+}
+const dg = summary(grid);
+assert.deepEqual(dg.columnheaders.slice(0, 4), ['Class', 'Missing Assignments', 'NW1', 'NW2 Current grading period']);
+assert.equal(dg.roles.row, 4);
+
+// Error sorting and the messages a student sees.
+assert.equal(classify(Object.assign(new Error('locator.click: Timeout 45000ms exceeded.'), { name: 'TimeoutError' })), 'timeout');
+assert.equal(classify(new Error('page.goto: net::ERR_NAME_NOT_RESOLVED at https://example.test/')), 'network');
+assert.equal(classify(new Error('page.waitForURL: Target page, context or browser has been closed')), 'closed');
+assert.equal(apiOf(new Error("locator.click: Timeout 45000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /ALGEBRA II H/ })")), 'locator.click');
+assert.equal(new ScrapeError('skyward', 'timeout').message, 'Couldn’t open Skyward: the page took too long to load. Try again in a minute.');
+assert.match(new ScrapeError('grades', 'layout').message, /^Couldn’t read your grades: the page looked different than expected\./);
+assert.equal(new ScrapeError('nonsense', 'nonsense').stage, 'start');
+console.log('aria tests passed');

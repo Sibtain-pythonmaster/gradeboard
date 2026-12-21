@@ -888,7 +888,8 @@ async function runRefresh(body, quiet) {
       setBusy(true, 'Done', 100);
       await new Promise(res => setTimeout(res, 500));
       setBusy(false);
-      toast('Grades updated');
+      const noAsg = ((s2.data && s2.data.classes) || []).filter(c => (c.terms || []).some(t => t.err)).length;
+      toast(noAsg ? 'Grades updated, but couldn’t read assignments for ' + noAsg + (noAsg === 1 ? ' class' : ' classes') : 'Grades updated');
       if (S.tab === 'account') location.hash = '#grades';
       render();
       return;
