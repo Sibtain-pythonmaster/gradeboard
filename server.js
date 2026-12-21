@@ -125,6 +125,7 @@ app.post('/api/refresh', (req, res) => {
       }
     }
   };
+  warm();
   jobs.set(id, job);
   queue.push(job);
   pump();
@@ -142,10 +143,17 @@ app.get('/api/job/:id', (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+/* Warm Chromium only when someone opens the site, so start-up stays fast and the
+   browser is usually ready by the time they finish typing their password. */
+let warming = false;
+function warm() {
+  if (warming) return;
+  warming = true;
+  getBrowser().then(() => console.log('browser warm')).catch(e => { warming = false; console.error('browser warm-up failed:', e.message); });
+}
+app.get(['/', '/index.html'], (req, res, next) => { warm(); next(); });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 const port = process.env.PORT || 10000;
-app.listen(port, () => {
-  console.log('Gradeboard listening on ' + port);
-  getBrowser().then(() => console.log('browser warm')).catch(e => console.error('browser warm-up failed:', e.message));
-});
+app.listen(port, () => console.log('Gradeboard listening on ' + port));
