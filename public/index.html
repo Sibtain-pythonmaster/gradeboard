@@ -2146,6 +2146,8 @@ async function runRefresh(body, quiet) {
       const s2 = await q.json().catch(() => ({}));
       if (!q.ok) throw new Error(s2.error || 'Lost track of the refresh. Try again.');
       if (s2.step) setBusy(true, s2.step, s2.pct);
+      /* The server hands out the remember-me token as soon as the password works. */
+      if (s2.token && s2.token !== token) { token = s2.token; ls.set(K.tok, token); }
       if (s2.partial && acceptData(s2.partial)) {
         S.wi = {};
         if (S.tab === 'settings') location.hash = '#home';

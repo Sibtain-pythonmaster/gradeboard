@@ -47,7 +47,22 @@ const PARALLEL = Number(process.env.GB_PARALLEL || 3);
 const ATTENDANCE = process.env.GB_ATTENDANCE !== '0';
 const MESSAGES = process.env.GB_MESSAGES !== '0';
 const HISTORY = process.env.GB_HISTORY !== '0';
-const ATT_MS = 30000;
+const ATT_MS = 45000;
+/* Skyward's own sign-in page. Its "Sign In with ClassLink" button leads to the same PISD
+   launchpad, but after Plano's sign-in ClassLink returns straight to Skyward (no app list, no
+   search box, no new tab). GB_VIA_SKYWARD=0 goes back to starting at the launchpad. */
+const SKY_SIGNIN = process.env.GB_SKY_SIGNIN || (process.env.GB_LAUNCHPAD ? new URL('/PlanoISDTXSkySTS/Session/Signin', LAUNCHPAD).href : 'https://skyward.iscorp.com/PlanoISDTXSkySTS/Session/Signin');
+const VIA_SKYWARD = process.env.GB_VIA_SKYWARD !== '0';
+const SKYHOME = /PlanoISDTXSky\/Home/i;
+const EXTRA_LINKS = {
+  attendance: [/attendance/i],
+  messages: [/^\s*(my )?(messages?|message center|inbox)\s*$/i, /message/i],
+  history: [/academic history|course history|grade history|historical grades|transcript/i]
+};
+/* Analytics and trackers never load: the sign-in pages wait less and the small CPU works less.
+   Done by the browser itself (no per-request round trip to Node). */
+const NO_HOSTS = ['google-analytics.com', 'googletagmanager.com', 'doubleclick.net', 'newrelic.com', 'nr-data.net', 'hotjar.com', 'clarity.ms', 'fullstory.com', 'mixpanel.com', 'segment.io', 'segment.com', 'pendo.io', 'heapanalytics.com']
+  .flatMap(h => ['MAP ' + h + ' ~NOTFOUND', 'MAP *.' + h + ' ~NOTFOUND']).join(', ');
 const num = s => { const m = String(s || '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const isDetailPeriod = l => /^(NW|Q|T|PR)\d/i.test(l);
@@ -59,7 +74,7 @@ export function getBrowser() {
     browserP = chromium.launch({
       headless: true,
       executablePath: process.env.CHROME_PATH || undefined,
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote', '--disable-extensions', '--mute-audio']
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote', '--disable-extensions', '--mute-audio', '--blink-settings=imagesEnabled=false', '--host-resolver-rules=' + NO_HOSTS]
     }).then(b => { b.on('disconnected', () => { browserP = null; }); return b; })
       .catch(e => { browserP = null; throw e; });
   }
@@ -95,12 +110,15 @@ async function diagOf(p) {
   return { ...summary(await snapOf(p)), frames: p.frames().length };
 }
 
-export async function scrape(username, password, { step = () => {}, partial = () => {}, details = 'current', history = false } = {}) {
+export async function scrape(username, password, { step = () => {}, partial = () => {}, signedIn = () => {}, details = 'current', history = false } = {}) {
   const t0 = Date.now();
   const secs = () => Math.round((Date.now() - t0) / 100) / 10;
   /* stage = which STAGES entry a failure belongs to; at = the exact sub-step, for the log. */
   let stage = 'start', at = 'launching the browser';
-  const go = (s, a) => { stage = s; at = a; };
+  /* Seconds spent in each stage, for the log line (numbers only). */
+  const times = {};
+  let stageT = Date.now();
+  const go = (s, a) => { if (s !== stage) { times[stage] = Math.round(((times[stage] || 0) + (Date.now() - stageT) / 1000) * 10) / 10; stageT = Date.now(); } stage = s; at = a; };
   const say = (label, pct) => step(label, pct);
   let ctx = null, page = null, sky = null;
   try {
@@ -108,29 +126,46 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     const browser = await getBrowser();
     go('start', 'opening a browser context');
     ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'America/Chicago' });
-    await ctx.route('**/*', r => ['image', 'font', 'media'].includes(r.request().resourceType()) ? r.abort() : r.continue());
     ctx.setDefaultTimeout(45000);
     page = await ctx.newPage();
 
     say('Opening Webdesk', 6);
+    const L = new URL(LAUNCHPAD);
+    const isLaunchpad = u => { try { const x = new URL(String(u)); return x.host === L.host && x.pathname.toLowerCase().startsWith(L.pathname.toLowerCase()); } catch { return false; } };
+    /* Some sign-in buttons only work once a script hooks them up, a moment after load. Click,
+       and if no page load starts within 1.5 s, click again; once one starts, wait for the
+       address to match. No blind waits, and no second click on a button that worked. */
+    const clickThrough = async (btn, matches, total) => {
+      const end = Date.now() + total;
+      while (Date.now() < end && !matches(page.url())) {
+        const nav = page.waitForRequest(r => r.isNavigationRequest() && r.frame() === page.mainFrame(), { timeout: 1500 }).then(() => true, () => false);
+        await btn.click({ timeout: 5000 }).catch(() => {});
+        if (await nav) return page.waitForURL(matches, { timeout: Math.max(1000, end - Date.now()) }).then(() => true, () => false);
+      }
+      return matches(page.url());
+    };
+    let viaSky = false;
+    if (VIA_SKYWARD) {
+      go('webdesk', 'opening Skyward’s sign-in page');
+      try {
+        await page.goto(SKY_SIGNIN, { waitUntil: 'load', timeout: 20000 });
+        const cl = page.getByRole('button', { name: /Sign In with ClassLink/i });
+        await cl.waitFor({ timeout: 8000 });
+        viaSky = await clickThrough(cl, isLaunchpad, 15000);
+      } catch (e) { /* fall back to the launchpad */ }
+      if (!viaSky) console.log('skyward route skipped ' + JSON.stringify({ step: at }));
+    }
     go('webdesk', 'loading the Webdesk launchpad');
-    await page.goto(LAUNCHPAD, { waitUntil: 'load' });
-    /* ClassLink's button has no action of its own: a script hooks it up after the page loads.
-       On a slow server a click that lands before that does nothing, so let the scripts settle,
-       then click again while the page still hasn't left the launchpad. */
-    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    if (!viaSky) await page.goto(LAUNCHPAD, { waitUntil: 'load' });
+    else await page.waitForLoadState('load').catch(() => {});
+    /* ClassLink's button has no action of its own: a script hooks it up after the page loads,
+       so clickThrough keeps clicking until a click starts a page load. */
     go('webdesk', 'clicking PISD Network Login');
     const login = page.getByRole('button', { name: /PISD Network Login/i });
     await login.waitFor();
     const PLANO = /adfs|dirsync\.pisd\.edu/i;
-    const onLaunchpad = () => { try { return new URL(page.url()).host === new URL(LAUNCHPAD).host; } catch { return false; } };
-    let reached = false;
-    for (let i = 0; i < 4 && !reached; i++) {
-      go('webdesk', i ? 'clicking PISD Network Login again' : 'clicking PISD Network Login');
-      if (onLaunchpad()) await login.click({ timeout: 10000 }).catch(() => {});
-      go('webdesk', 'waiting for the Plano sign-in page');
-      reached = await page.waitForURL(PLANO, { timeout: [6000, 8000, 10000, 25000][i] }).then(() => true, () => false);
-    }
+    const reached = await clickThrough(login, u => PLANO.test(String(u)), 45000);
+    go('webdesk', 'waiting for the Plano sign-in page');
     if (!reached) await page.waitForURL(PLANO, { timeout: 1 });
 
     say('Signing in to Plano ISD', 14);
@@ -146,15 +181,24 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     go('signin', 'waiting for Webdesk after sign-in');
     const outcome = await Promise.race([
       page.waitForURL(/myapps\.classlink\.com/i, { timeout: 60000 }).then(() => 'ok'),
+      page.waitForURL(SKYHOME, { timeout: 60000 }).then(() => 'sky'),
       page.waitForFunction(() => {
+        /* Only Plano's sign-in page counts: other sites' error boxes are not a wrong password. */
+        if (!/adfs|dirsync\.pisd\.edu/i.test(location.href)) return false;
         const e = document.querySelector('#errorText, .error, #error');
         return e && e.textContent.trim().length > 0;
       }, null, { timeout: 60000 }).then(() => 'bad')
     ]).catch(() => 'timeout');
     if (outcome === 'bad') throw new AuthError('Wrong username or password.');
-    if (outcome !== 'ok') throw new ScrapeError('signin', 'stuck');
+    if (outcome !== 'ok' && outcome !== 'sky') throw new ScrapeError('signin', 'stuck');
+    signedIn();
+    let landed = outcome;
+    /* On the Skyward route ClassLink may pass through its home page on the way back. */
+    if (landed === 'ok' && viaSky) { go('skyward', 'waiting to be passed on to Skyward'); landed = await page.waitForURL(SKYHOME, { timeout: 8000 }).then(() => 'sky', () => 'ok'); }
 
     say('Opening Skyward', 36);
+    if (landed === 'sky') sky = page;
+    else {
     go('skyward', 'finding the app search box');
     const search = page.getByRole('combobox', { name: /Search/i }).first();
     await search.waitFor();
@@ -166,24 +210,43 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     const popup = ctx.waitForEvent('page', { timeout: 60000 });
     await opt.click();
     sky = await popup;
+    }
     go('skyward', 'waiting for the Skyward home page');
-    await sky.waitForURL(/PlanoISDTXSky\/Home/i, { timeout: 90000 });
+    await sky.waitForURL(SKYHOME, { timeout: 90000 });
     const homeUrl = sky.url();
 
     say('Opening Student Grades', 50);
+    go('gradesPage', 'finding Student Grades');
+    const sg = sky.getByRole('link', { name: /Student Grades/i }).first();
+    await sg.waitFor();
+    /* Real addresses of the Attendance / Messages / History links, so the extras can open them
+       directly instead of loading Skyward home again. One pass in the page; never logged. */
+    const hrefs = await sky.evaluate(sets => {
+      const out = {}, as = [...document.querySelectorAll('a[href]')];
+      for (const [name, srcs] of Object.entries(sets)) {
+        for (const src of srcs) {
+          const re = new RegExp(src, 'i');
+          const a = as.find(x => re.test((x.textContent || x.getAttribute('aria-label') || '').trim()));
+          if (!a) continue;
+          if (!/^\s*(#|javascript:)/i.test(a.getAttribute('href') || '#')) out[name] = a.href;
+          break;
+        }
+      }
+      return out;
+    }, Object.fromEntries(Object.entries(EXTRA_LINKS).map(([k, v]) => [k, v.map(r => r.source)]))).catch(() => ({}));
     go('gradesPage', 'clicking Student Grades');
-    await sky.getByRole('link', { name: /Student Grades/i }).first().click();
+    await sg.click();
     go('gradesPage', 'waiting for the Student Grades page');
     await sky.waitForURL(/Grading\/StudentSection/i);
 
     say('Reading your grades', 58);
     go('grades', 'reading the grade table');
     let grid = null, gridSnap = '';
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       gridSnap = await snapOf(sky);
       grid = parseGrades(gridSnap);
       if (grid.heads && grid.rows.length) break;
-      await sky.waitForTimeout(750);
+      await sky.waitForTimeout(400);
     }
     if (!grid.heads || !grid.rows.length) {
       at = grid.heads ? 'grade table has headers but no class rows' : 'no grade table headers found';
@@ -246,6 +309,21 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       }
       return null;
     };
+    /* Faster: mark the grade cell's link/button in one pass inside the page. Matches the class
+       button's text with spaces removed; falls back to target() if the page differs. */
+    const markTarget = t => sky.evaluate(({ key, idx, link }) => {
+      document.querySelectorAll('[data-gb-target]').forEach(e => e.removeAttribute('data-gb-target'));
+      const norm = x => (x || '').replace(/\s+/g, '').toLowerCase();
+      for (const tr of document.querySelectorAll('tr, [role=row]')) {
+        const b = tr.querySelector('button, [role=button]');
+        if (!b || !norm(b.textContent).startsWith(key)) continue;
+        const cells = [...tr.children].filter(c => /^(TD|TH)$/.test(c.tagName) || /cell/.test(c.getAttribute('role') || ''));
+        const el = cells[idx] && cells[idx].querySelector(link ? 'a, [role=link]' : 'button, [role=button]');
+        if (el) { el.setAttribute('data-gb-target', ''); return true; }
+      }
+      return false;
+    }, { key: (t._row.name + t._row.sub).replace(/\s+/g, '').toLowerCase(), idx: t._idx, link: !!t._link }).catch(() => false);
+    const findTarget = async t => (await markTarget(t)) ? sky.locator('[data-gb-target]').first() : await target(t);
     /* If the first grade button leads nowhere, the rest won't either: don't wait on each one. */
     let buttonsDead = false;
     const REPORT = /progress report|grade bucket|breakdown|details|assignments|view/i;
@@ -258,6 +336,13 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     };
     /* Plano's own weights, used when the Calculations dialog can't be read. */
     const applyWeights = (rep, w) => rep.cats.forEach(k => { const m = w.find(x => x.name.toLowerCase() === k.name.toLowerCase()); if (m) k.weight = m.weight; });
+    let saw6040 = false;
+    const majorMinor = rep => rep.cats.length > 0 && rep.cats.every(k => /^(major|minor)\b/i.test(k.name));
+    const skipCalc = rep => saw6040 && majorMinor(rep);
+    const noteWeights = rep => {
+      const mj = rep.cats.find(k => /^major/i.test(k.name)), mn = rep.cats.find(k => /^minor/i.test(k.name));
+      if (mj && mn && mj.weight === 60 && mn.weight === 40) saw6040 = true;
+    };
     const planoWeights = rep => {
       if (rep.cats.length && rep.cats.every(k => k.weight == null && /^(major|minor)\b/i.test(k.name))) rep.cats.forEach(k => { k.weight = /^major/i.test(k.name) ? 60 : 40; });
     };
@@ -286,15 +371,15 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     /* Wait until the box shows something new and stops changing (it may load in steps). */
     const readPanel = async before => {
       let last = null, same = 0, snap = '';
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 50; i++) {
         snap = await panelSnap();
         if (snap && snap !== before) {
           same = snap === last ? same + 1 : 0;
           last = snap;
           const r = parseReport(snap);
-          if (same >= 1 && (r.asg.length || r.cats.length || same >= 4)) return { rep: r, snap };
+          if (same >= 1 && (r.asg.length || r.cats.length || same >= 6)) return { rep: r, snap };
         }
-        await sky.waitForTimeout(500);
+        await sky.waitForTimeout(300);
       }
       return { rep: null, snap };
     };
@@ -312,10 +397,10 @@ export async function scrape(username, password, { step = () => {}, partial = ()
        Returns { page } or { rep } (read in place). */
     const openReport = t => locked(async () => {
       if (!t._link && buttonsDead) throw layoutErr('skipped after the first button failed');
-      const el = await target(t);
+      const el = await findTarget(t);
       if (!el) throw layoutErr('no clickable grade');
       let opened = null;
-      const onPage = p => { if (!opened) opened = p; };
+      const onPage = p => { p.opener().then(o => { if (!opened && o === sky) opened = p; }, () => {}); };
       ctx.on('page', onPage);
       try {
         const before = sky.url();
@@ -326,9 +411,9 @@ export async function scrape(username, password, { step = () => {}, partial = ()
             if (sky.url() !== before) return 'nav';
             if (!t._link) {
               if (await sky.getByRole('dialog').count().catch(() => 0) > dialogs0) return 'dialog';
-              if (i % 2) { const p = await panelSnap(); if (p && p !== panel0) return 'inline'; }
+              const p = await panelSnap(); if (p && p !== panel0) return 'inline';
             }
-            await sky.waitForTimeout(500);
+            await sky.waitForTimeout(300);
           }
           return opened ? 'tab' : sky.url() !== before ? 'nav' : 'nothing';
         };
@@ -340,7 +425,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           return { page: p, how: 'same tab' };
         };
         await el.click({ timeout: 10000 });
-        let got = await settle(t._link ? 60 : 24);
+        let got = await settle(t._link ? 100 : 40);
         if (got === 'tab') return { page: opened, how: 'tab' };
         if (got === 'nav') return await sameTab();
         if (got === 'inline') {
@@ -348,7 +433,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           if (rep) {
             const box = await panelBox();
             const calc = box && box.getByRole('button', { name: /Calculation/i }).first();
-            if (calc && await calc.count().catch(() => 0)) {
+            if (!skipCalc(rep) && calc && await calc.count().catch(() => 0)) {
               try {
                 await calc.click({ timeout: 5000 });
                 const dlg = sky.getByRole('dialog').last();
@@ -356,6 +441,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
                 applyWeights(rep, parseWeights(await dlg.ariaSnapshot()));
               } catch (e) { /* weights are optional */ }
               await closeDlg();
+              noteWeights(rep);
             }
             await closePanel();
             return { rep, how: 'on the page' };
@@ -370,7 +456,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           const next = dlg.getByRole('link', { name: REPORT }).or(dlg.getByRole('button', { name: REPORT })).first();
           if (await next.count()) {
             await next.click({ timeout: 10000 });
-            got = await settle(40);
+            got = await settle(60);
             if (got === 'tab') { await closeDlg(); return { page: opened, how: 'pop-up → tab' }; }
             if (got === 'nav') return await sameTab();
           }
@@ -406,12 +492,13 @@ export async function scrape(username, password, { step = () => {}, partial = ()
             rat = 'reading the progress report';
             rep = parseReport(await snapOf(pr, 10000));
           }
-          if (pr) try {
+          if (pr && !skipCalc(rep)) try {
             await pr.getByRole('button', { name: /Calculation/i }).first().click({ timeout: 8000 });
             const dlg = pr.getByRole('dialog').first();
             await dlg.getByRole('row').nth(1).waitFor({ timeout: 8000 });
             applyWeights(rep, parseWeights(await dlg.ariaSnapshot()));
           } catch (e) { /* weights are optional */ }
+          noteWeights(rep);
           planoWeights(rep);
           if (rep.teacher && !c.teacher) c.teacher = rep.teacher;
           if (rep.pct != null) t.pct = rep.pct;
@@ -436,16 +523,35 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }
       }
     };
-    /* Attendance, messages and past years are extras: they run one after another beside the
-       progress reports, never fail the refresh, and each gives up after ATT_MS of its own work
-       (time spent queued behind grade clicks doesn't count). */
-    const extra = async (name, links, parse, has, fail) => {
+    /* Attendance, messages and past years are extras: they run one after another in their own
+       tabs beside the progress reports, never fail the refresh, and each gives up after ATT_MS.
+       A page opens directly when Skyward home gave its real address, else through Skyward home
+       as a student would. */
+    const extra = async (name, parse, has, fail) => {
+      const links = EXTRA_LINKS[name];
       const ta = Date.now();
-      let ap = null, astep = 'opening Skyward home in a new tab', timer = null, queued = 0, since = 0;
-      const inLine = fn => { since = Date.now(); return locked(() => { queued += Date.now() - since; since = 0; return fn(); }); };
-      const busy = () => Date.now() - ta - queued - (since ? Date.now() - since : 0);
+      let ap = null, astep = 'opening Skyward home in a new tab', timer = null, how = 'home';
+      const poll = async n => {
+        let out = null;
+        for (let i = 0; i < n; i++) {
+          await ap.waitForTimeout(i ? 600 : 300);
+          out = parse(await snapOf(ap, 4000));
+          if (has(out) || out.empty) return out;
+        }
+        return out;
+      };
       const run = (async () => {
-        ap = await inLine(() => ctx.newPage());
+        ap = await ctx.newPage();
+        if (hrefs[name]) {
+          astep = 'opening ' + name + ' directly';
+          how = 'direct';
+          if (await ap.goto(hrefs[name], { waitUntil: 'domcontentloaded', timeout: 20000 }).then(() => true, () => false)) {
+            const out = await poll(14);
+            if (out && (has(out) || out.empty)) return out;
+          }
+          how = 'home';
+          astep = 'opening Skyward home in a new tab';
+        }
         await ap.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
         astep = 'finding the ' + name + ' link';
         let link = null;
@@ -455,46 +561,40 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }
         if (!link) throw Object.assign(new Error('layout'), { layout: true });
         astep = 'opening ' + name;
-        const tab = await inLine(async () => {
-          const pop = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
-          await link.click({ timeout: 5000 });
-          return pop;
-        });
+        const before = ap.url();
+        const pop = ctx.waitForEvent('page', { predicate: async p => (await p.opener().catch(() => null)) === ap, timeout: 4000 }).catch(() => null);
+        await link.click({ timeout: 5000 });
+        const tab = await Promise.race([pop, ap.waitForURL(u => u.href !== before, { timeout: 4000 }).then(() => null, () => null)]);
         if (tab) { await ap.close().catch(() => {}); ap = tab; }
         astep = 'reading ' + name;
-        let out = null;
-        for (let i = 0; i < 16; i++) {
-          await ap.waitForTimeout(750);
-          out = parse(await snapOf(ap, 4000));
-          if (has(out) || out.empty) break;
-        }
-        if (!has(out) && !out.empty) throw Object.assign(new Error('layout'), { layout: true });
+        const out = await poll(16);
+        if (!out || (!has(out) && !out.empty)) throw Object.assign(new Error('layout'), { layout: true });
         return out;
       })();
       run.catch(() => {});
-      const cap = new Promise((_, no) => { timer = setInterval(() => { if (busy() > ATT_MS) no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })); }, 250); });
+      const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
       try {
         const out = await Promise.race([run, cap]);
-        console.log(name + ' ok ' + JSON.stringify({ rows: has(out), secs: Math.round((Date.now() - ta) / 100) / 10 }));
+        console.log(name + ' ok ' + JSON.stringify({ rows: has(out), how, secs: Math.round((Date.now() - ta) / 100) / 10 }));
         return out;
       } catch (e) {
         /* Same rule as report failures: never log e.message. */
-        const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
+        const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e), how };
         info.diag = await diagOf(ap).catch(() => null);
         if (ap && !ap.isClosed() && info.reason === 'layout') info.shape = await snapOf(ap, 4000).then(tableShape).catch(() => null);
         console.error(name + ' skipped ' + JSON.stringify(info));
         return fail;
       } finally {
-        clearInterval(timer);
+        clearTimeout(timer);
         if (ap) await ap.close().catch(() => {});
       }
     };
     const extrasP = (async () => {
       const ex = {};
       if (!homeUrl) return ex;
-      if (ATTENDANCE) ex.att = await extra('attendance', [/attendance/i], parseAttendance, x => x.rows.length, { err: true, heads: null, rows: [] });
-      if (MESSAGES) ex.msgs = await extra('messages', [/^\s*(my )?(messages?|message center|inbox)\s*$/i, /message/i], parseMessages, x => x.rows.length, { err: true, heads: null, rows: [] });
-      if (HISTORY && history) ex.hist = await extra('history', [/academic history|course history|grade history|historical grades|transcript/i], parseHistory, x => x.years.reduce((n, y) => n + y.rows.length, 0), { err: true, years: [] });
+      if (ATTENDANCE) ex.att = await extra('attendance', parseAttendance, x => x.rows.length, { err: true, heads: null, rows: [] });
+      if (MESSAGES) ex.msgs = await extra('messages', parseMessages, x => x.rows.length, { err: true, heads: null, rows: [] });
+      if (HISTORY && history) ex.hist = await extra('history', parseHistory, x => x.years.reduce((n, y) => n + y.rows.length, 0), { err: true, years: [] });
       return ex;
     })();
     if (jobs.length) {
@@ -504,9 +604,11 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
       repMs = Date.now() - r0;
     }
+    go('extras', 'waiting for attendance and messages');
     const ex = await extrasP;
+    go('done', '');
     say('Done', 100);
-    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL, how: hows, readSecs: Math.round(repMs / 100) / 10 }));
+    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL, how: hows, readSecs: Math.round(repMs / 100) / 10, route: viaSky ? 'skyward' : 'launchpad', stages: times }));
     return strip(ex);
   } catch (e) {
     if (e instanceof AuthError) { console.log('scrape stopped: wrong username or password (' + secs() + 's)'); throw e; }

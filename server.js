@@ -109,10 +109,13 @@ app.post('/api/refresh', (req, res) => {
     made: Date.now(), state,
     run: async () => {
       try {
-        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; }, details: details === 'all' ? 'all' : 'current', history: history === true });
+        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; },
+          /* The password worked: clear strikes and hand out the remember-me token now, so a student who closes the page while assignments load stays signed in. */
+          signedIn: () => { badLogins.delete(uk); if (remember && !fromToken && !state.token) state.token = seal({ u: username, p: password, t: Date.now() }); },
+          details: details === 'all' ? 'all' : 'current', history: history === true });
         badLogins.delete(uk);
         state.data = data; state.partial = null; state.pct = 100;
-        if (remember && !fromToken) state.token = seal({ u: username, p: password, t: Date.now() });
+        if (remember && !fromToken && !state.token) state.token = seal({ u: username, p: password, t: Date.now() });
         if (fromToken) state.token = token;
       } catch (e) {
         if (e instanceof AuthError) {
