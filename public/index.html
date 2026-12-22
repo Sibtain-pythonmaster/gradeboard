@@ -887,7 +887,7 @@ const sorted = () => data.classes.slice().sort((a, b) => (num(a.period) ?? 99) -
 const missOf = c => { const t = termOf(c); return Math.max(c.missing || 0, (t && t.asg || []).filter(a => a.miss).length); };
 function who() {
   const user = String(ls.get(K.user, '') || '');
-  const parts = user.split(/[._\s]+/).filter(p => p && !/^\d+$/.test(p));
+  const parts = user.replace(/@.*$/, '').split(/[._\s]+/).filter(p => p && !/^\d+$/.test(p));
   return { user, name: parts.map(p => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(' '), ini: parts.slice(0, 2).map(p => p.charAt(0).toUpperCase()).join('') };
 }
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
@@ -2080,6 +2080,10 @@ function renderAccount() {
 }
 /* Past years change rarely, so they're read on the first sign-in, then about once a week. */
 const needHist = () => demo || !data.hist || !!data.hist.err || !data.histAt || Date.now() - data.histAt > 7 * 864e5;
+/* A fetch that can't reach the server rejects with a bare TypeError ("Failed to fetch",
+   "Load failed", "NetworkError…"); say what that means instead. */
+const NET = 'Couldn’t reach Gradeboard’s server. Check your internet connection and try again. If the site was asleep, it can take about a minute to wake up.';
+const net = (url, o) => fetch(url, o).catch(() => { throw new Error(NET); });
 async function runRefresh(body, quiet) {
   if (busy) return;
   lastTry = Date.now();
@@ -2091,12 +2095,15 @@ async function runRefresh(body, quiet) {
   setBusy(true, 'Starting', 1);
   if (S.tab === 'home') renderHome();
   try {
-    const r = await fetch('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await net('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.job) throw Object.assign(new Error(j.error || 'The server didn’t answer. It may be waking up; try again in a minute.'), { signout: j.signout });
+    let miss = 0;
     for (;;) {
       await new Promise(res => setTimeout(res, 1000));
-      const q = await fetch('/api/job/' + j.job);
+      /* One dropped poll (Wi-Fi blip, phone waking) shouldn't end a refresh that's still running. */
+      let q;
+      try { q = await net('/api/job/' + j.job); miss = 0; } catch (x) { if (++miss >= 10) throw x; continue; }
       const s2 = await q.json().catch(() => ({}));
       if (!q.ok) throw new Error(s2.error || 'Lost track of the refresh. Try again.');
       if (s2.step) setBusy(true, s2.step, s2.pct);
