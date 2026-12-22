@@ -34,6 +34,15 @@ echo "2. Refresh with the remember-me token"
 R=$(run "{\"token\":\"$TOK\"}" 2>/dev/null)
 check "token refresh returns 3 classes, skips history when not asked" "$(echo "$R" | js 'const d=j.data||{};process.stdout.write(!j.error&&(d.classes||[]).length===3&&!d.hist&&d.msgs?"y":"n")')"
 
+echo "2b. Posted grades shown as buttons that open a Grade Details pop-up"
+R=$(run '{"username":"Test.Buttons","password":"good"}' 2>/dev/null)
+check "button cells: assignments read through the pop-up's Progress Report link" "$(echo "$R" | js 'const c=(j.data||{}).classes||[];process.stdout.write(!j.error&&c.filter(x=>x.terms.some(t=>t.asg.length)).length===2?"y":"n")')"
+
+echo "2c. Grade buttons whose pop-up has no report (the server must not crash)"
+R=$(run '{"username":"Test.DeadButtons","password":"good"}' 2>/dev/null)
+check "dead buttons: grades and attendance still come back, assignments marked as failed" "$(echo "$R" | js 'const d=j.data||{};const c=d.classes||[];process.stdout.write(!j.error&&c.length===3&&c.some(x=>x.terms.some(t=>t.err))&&(d.att||{}).rows&&d.att.rows.length===3?"y":"n")')"
+check "server still up after the dead buttons" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/" | grep -q 200 && echo y || echo n)"
+
 echo "3. Skyward missing from the app list (waits out a 45 s timeout)"
 R=$(run '{"username":"Test.NoSkyward","password":"good"}' 2>/dev/null)
 echo "$R" | js 'console.log("  error:",j.error)'

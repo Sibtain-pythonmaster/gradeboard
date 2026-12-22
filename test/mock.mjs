@@ -1,5 +1,8 @@
 import http from 'http';
 const B = '<span>Blank</span>';
+// Posted grades as buttons (Test.Buttons / Test.DeadButtons): clicking opens a Grade Details pop-up.
+const gb = (v, c, p) => v ? `<td><button onclick="pick(${c},'${p}')">${v}</button></td>` : `<td>${B}</td>`;
+const rowsOf = cell => classes.map(([n,p,v],ci)=>`<tr><td><button><span>${n}</span><span>${p}</span></button></td><td>${ci==2?'1':B}</td>${v.map((x,i)=>cell(x,ci,H[i])).join('')}</tr>`).join('');
 const gc = (v, c, p) => v ? `<td><a href="javascript:void(0)" onclick="window.open('/PlanoISDTXSky/Gradebook/ProgressReport/x?c=${c}&p=${p}')">${v}</a></td>` : `<td>${B}</td>`;
 const H = ['NW1','NW2','SE1','S1','NW3','NW4','SE2','S2','FIN'];
 const classes = [['ALGEBRA II H','Period 1 - Year',['91','95','75','90','','','','','90']],['ADVISORY 10','Period 5 - Year',['','','','','','','','','']],['WORLD HISTORY AP','Period 6 - Year',['85','89','82','86','','','','','86']]];
@@ -29,7 +32,8 @@ const R = {
 <tr><td>6</td><td>WORLD HISTORY AP</td><td>PN</td><td>Parent Note - Ill</td></tr>
 <tr><td>Tue 11/10/2026</td><td>1</td><td>ALGEBRA II H</td><td>T</td><td>Tardy</td></tr>
 </tbody></table></main>`),
-  '/PlanoISDTXSky/Grading/StudentSection/StudentAccess': page(`<main id="m"></main><script>setTimeout(()=>{if(localStorage.mode==='Test.NoGrades'){m.innerHTML='<p>Grades are unavailable right now.</p>';return}m.innerHTML=\`<table><thead><tr><th>Class</th><th>Missing Assignments</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr></thead></table><table><tbody>${classes.map(([n,p,v],ci)=>`<tr><td><button><span>${n}</span><span>${p}</span></button></td><td>${ci==2?'1':B}</td>${v.map((x,i)=>gc(x,ci,H[i])).join('')}</tr>`).join('')}</tbody></table>\`},700)</script>`),
+  '/PlanoISDTXSky/Grading/StudentSection/StudentAccess': page(`<main id="m"></main><script>setTimeout(()=>{if(localStorage.mode==='Test.NoGrades'){m.innerHTML='<p>Grades are unavailable right now.</p>';return}m.innerHTML=\`<table><thead><tr><th>Class</th><th>Missing Assignments</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr></thead></table><table><tbody>\`+(/Buttons/.test(localStorage.mode)?\`${rowsOf(gb)}\`:\`${rowsOf(gc)}\`)+\`</tbody></table>\`},700);
+function pick(c,p){const d=document.createElement('div');d.setAttribute('role','dialog');d.setAttribute('aria-label','Grade Details');d.innerHTML='<h2>Grade Details</h2><p>Posted grade</p>'+(localStorage.mode==='Test.DeadButtons'?'':'<a href="javascript:void(0)" id="pr">Progress Report</a>')+'<button id="cl">Close</button>';document.body.appendChild(d);const pr=d.querySelector('#pr');if(pr)pr.onclick=()=>window.open('/PlanoISDTXSky/Gradebook/ProgressReport/x?c='+c+'&p='+p);d.querySelector('#cl').onclick=()=>d.remove();addEventListener('keydown',e=>{if(e.key==='Escape')d.remove()},{once:true})}</script>`),
 };
 const report = (c, p) => page(`<main><div><span>CLASS ${c}</span><a href="#">M Teacher${c}</a><span>Period 1 - Year</span><span>${p}</span><span>10/19/2026-12/18/2026</span><span>95</span><span>94.85 %</span><button onclick="d.hidden=false">Calculations</button></div>
 <table><tr><th></th><th>Description</th><th>Due Date</th><th>Score</th><th>Points Earned</th><th>Attempts</th></tr></table><table><tbody>

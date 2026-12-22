@@ -232,30 +232,101 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       await prev;
       try { return await fn(); } finally { release(); }
     };
+    /* The clickable thing in a class's grade cell. Skyward may draw a row twice (a frozen copy
+       with only the class button, and the full row), so take the copy whose cell has one. */
+    const target = async t => {
+      const r = t._row;
+      const rows = sky.getByRole('row').filter({ has: sky.getByRole('button', { name: new RegExp('^\\s*' + esc(r.name) + '\\s*' + esc(r.sub)) }) });
+      await rows.first().waitFor({ timeout: 15000 }).catch(() => {});
+      const n = await rows.count();
+      for (let i = 0; i < n; i++) {
+        const el = rows.nth(i).getByRole('cell').nth(t._idx).getByRole(t._link ? 'link' : 'button').first();
+        if (await el.count()) return el;
+      }
+      return null;
+    };
+    /* If the first grade button leads nowhere, the rest won't either: don't wait on each one. */
+    let buttonsDead = false;
+    const REPORT = /progress report|grade bucket|breakdown|details|assignments|view/i;
+    const SAFE_LABEL = /^(close|ok|cancel|print|back|view|details|grade details|progress report|grade bucket breakdown|comments?|assignments?|calculations?)$/i;
+    const layoutErr = (how, more = {}) => Object.assign(new Error('layout'), { layout: true, how, ...more });
+    const closeDlg = async () => {
+      await sky.keyboard.press('Escape').catch(() => {});
+      const d = sky.getByRole('dialog').last();
+      if (await d.isVisible().catch(() => false)) await d.getByRole('button', { name: /^(close|ok|cancel|×|x)$/i }).first().click({ timeout: 3000 }).catch(() => {});
+    };
+    /* Open one progress report. A grade link opens it in a new tab. A grade button (Skyward
+       shows posted grades that way) may open a tab, move this tab, or open a pop-up that holds
+       the assignments or links to the report. Returns { page } or { rep } (read from a pop-up). */
     const openReport = t => locked(async () => {
-        const r = t._row;
-        const row = sky.getByRole('row')
-          .filter({ has: sky.getByRole('button', { name: new RegExp('^\\s*' + esc(r.name) + '\\s*' + esc(r.sub)) }) })
-          .filter({ has: sky.getByRole('link') }).first();
-        const cell = row.getByRole('cell').nth(t._idx);
-        const link = (t._link ? cell.getByRole('link') : cell.getByRole('button')).first();
-        const pop = ctx.waitForEvent('page', { timeout: 30000 });
-        await link.click();
-        return await pop;
+      if (!t._link && buttonsDead) throw layoutErr('skipped after the first button failed');
+      const el = await target(t);
+      if (!el) throw layoutErr('no clickable grade');
+      let opened = null;
+      const onPage = p => { if (!opened) opened = p; };
+      ctx.on('page', onPage);
+      try {
+        const before = sky.url();
+        const settle = async n => {
+          for (let i = 0; i < n && !opened; i++) {
+            if (sky.url() !== before) return 'nav';
+            if (!t._link && await sky.getByRole('dialog').last().isVisible().catch(() => false)) return 'dialog';
+            await sky.waitForTimeout(500);
+          }
+          return opened ? 'tab' : sky.url() !== before ? 'nav' : 'nothing';
+        };
+        const sameTab = async () => {
+          const url = sky.url();
+          await sky.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {});
+          const p = await ctx.newPage();
+          await p.goto(url, { waitUntil: 'domcontentloaded' });
+          return { page: p, how: 'same tab' };
+        };
+        await el.click({ timeout: 10000 });
+        let got = await settle(t._link ? 60 : 24);
+        if (got === 'tab') return { page: opened, how: 'tab' };
+        if (got === 'nav') return await sameTab();
+        if (got === 'dialog') {
+          const dlg = sky.getByRole('dialog').last();
+          const snap = await dlg.ariaSnapshot({ timeout: 5000 }).catch(() => '');
+          const rep = parseReport(snap);
+          if (rep.asg.length) { await closeDlg(); return { rep, how: 'pop-up' }; }
+          const next = dlg.getByRole('link', { name: REPORT }).or(dlg.getByRole('button', { name: REPORT })).first();
+          if (await next.count()) {
+            await next.click({ timeout: 10000 });
+            got = await settle(40);
+            if (got === 'tab') { await closeDlg(); return { page: opened, how: 'pop-up → tab' }; }
+            if (got === 'nav') return await sameTab();
+          }
+          const tree = parseTree(snap), labels = [];
+          walk(tree, n => { if (/^(button|link|heading|tab)$/.test(n.role) && SAFE_LABEL.test(clean(n.name))) labels.push(n.role + ':' + clean(n.name)); });
+          await closeDlg();
+          throw layoutErr('pop-up without a report', { dlg: { ...summary(snap), labels: labels.slice(0, 12) } });
+        }
+        throw t._link ? Object.assign(new Error('Timeout waiting for the report tab'), { name: 'TimeoutError' }) : layoutErr('nothing happened');
+      } finally {
+        ctx.off('page', onPage);
+      }
     });
     const work = async () => {
       for (;;) {
         const job = jobs.shift();
         if (!job) return;
         const [c, t] = job;
-        let pr = null, rat = 'opening the progress report tab';
+        let pr = null, rat = 'opening the progress report tab', how = '';
         try {
-          pr = await openReport(t);
-          rat = 'waiting for the progress report table';
-          await pr.getByText(/Description/).first().waitFor({ timeout: 30000 });
-          rat = 'reading the progress report';
-          const rep = parseReport(await snapOf(pr, 10000));
-          try {
+          if (!t._link && buttonsDead) throw layoutErr('skipped after the first button failed');
+          const got = await openReport(t);
+          how = got.how;
+          pr = got.page || null;
+          let rep = got.rep || null;
+          if (!rep) {
+            rat = 'waiting for the progress report table';
+            await pr.getByText(/Description/).first().waitFor({ timeout: 30000 });
+            rat = 'reading the progress report';
+            rep = parseReport(await snapOf(pr, 10000));
+          }
+          if (pr) try {
             await pr.getByRole('button', { name: /Calculation/i }).first().click({ timeout: 8000 });
             const dlg = pr.getByRole('dialog').first();
             await dlg.getByRole('row').nth(1).waitFor({ timeout: 8000 });
@@ -270,10 +341,15 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         } catch (e) {
           t.err = true;
           failed++;
+          const skipped = e && e.how === 'skipped after the first button failed';
+          if (!t._link && e && e.layout) buttonsDead = true;
           /* Never log e.message here: it can quote the row selector, which contains the class name. */
-          const info = { step: rat, reason: classify(e), api: apiOf(e) };
-          if (failed === 1) info.diag = await diagOf(pr);
-          console.error('report failed ' + JSON.stringify(info));
+          if (!skipped) {
+            const info = { step: rat, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e), cell: t._link ? 'link' : 'button', how: (e && e.how) || how || null };
+            if (e && e.dlg) info.dlg = e.dlg;
+            if (failed === 1) info.diag = await diagOf(pr || sky);
+            console.error('report failed ' + JSON.stringify(info));
+          }
         } finally {
           if (pr) await pr.close().catch(() => {});
           done++;

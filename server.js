@@ -5,6 +5,11 @@ import { fileURLToPath } from 'url';
 import { scrape, AuthError, ScrapeError, apiOf, getBrowser } from './scraper.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/* A stray rejected promise (say, a Playwright wait nobody awaited any more) must not take the
+   whole site down mid-refresh. Log its type only: Playwright messages can quote selectors that
+   contain class names. */
+process.on('unhandledRejection', e => console.error('unhandled rejection ' + JSON.stringify({ name: (e && e.name) || typeof e })));
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
