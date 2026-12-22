@@ -255,9 +255,56 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       const d = sky.getByRole('dialog').last();
       if (await d.isVisible().catch(() => false)) await d.getByRole('button', { name: /^(close|ok|cancel|×|x)$/i }).first().click({ timeout: 3000 }).catch(() => {});
     };
+    /* Plano's own weights, used when the Calculations dialog can't be read. */
+    const applyWeights = (rep, w) => rep.cats.forEach(k => { const m = w.find(x => x.name.toLowerCase() === k.name.toLowerCase()); if (m) k.weight = m.weight; });
+    const planoWeights = rep => {
+      if (rep.cats.length && rep.cats.every(k => k.weight == null && /^(major|minor)\b/i.test(k.name))) rep.cats.forEach(k => { k.weight = /^major/i.test(k.name) ? 60 : 40; });
+    };
+    /* Skyward can show a posted grade's report right on the grades page: the same header and
+       Description / Due Date / Score tables appear beside the grid, with no tab or pop-up.
+       Read only the biggest box around them that doesn't also hold the grade grid. */
+    const GRIDHEAD = /^\s*(NW1|NW2|SE1|S1|NW3|NW4|SE2|S2|FIN|Missing Assignments)\s*$/i;
+    const panelBox = async () => {
+      const DESC = { name: /^\s*Description\s*$/i };
+      /* Header cells may be announced as column headers or plain cells, depending on the markup. */
+      const head = sky.getByRole('columnheader', DESC).or(sky.getByRole('cell', DESC)).last();
+      if (!await head.count().catch(() => 0)) return null;
+      let box = null;
+      for (let k = 1; k <= 12; k++) {
+        const b = head.locator('xpath=ancestor::*[' + k + ']');
+        if (!await b.count().catch(() => 0)) break;
+        if (await b.getByRole('columnheader', { name: GRIDHEAD }).or(b.getByRole('cell', { name: GRIDHEAD })).count().catch(() => 1)) break;
+        box = b;
+      }
+      return box;
+    };
+    const panelSnap = async () => { const b = await panelBox(); return b ? await b.ariaSnapshot({ timeout: 5000 }).catch(() => '') : ''; };
+    /* Wait until the box shows something new and stops changing (it may load in steps). */
+    const readPanel = async before => {
+      let last = null, same = 0, snap = '';
+      for (let i = 0; i < 30; i++) {
+        snap = await panelSnap();
+        if (snap && snap !== before) {
+          same = snap === last ? same + 1 : 0;
+          last = snap;
+          const r = parseReport(snap);
+          if (same >= 1 && (r.asg.length || r.cats.length || same >= 4)) return { rep: r, snap };
+        }
+        await sky.waitForTimeout(500);
+      }
+      return { rep: null, snap };
+    };
+    const closePanel = async () => {
+      const box = await panelBox();
+      if (!box) return;
+      const x = box.getByRole('button', { name: /^\s*(close|×|x|back)\s*$/i }).first();
+      if (await x.count().catch(() => 0)) await x.click({ timeout: 3000 }).catch(() => {});
+      else await sky.keyboard.press('Escape').catch(() => {});
+    };
     /* Open one progress report. A grade link opens it in a new tab. A grade button (Skyward
-       shows posted grades that way) may open a tab, move this tab, or open a pop-up that holds
-       the assignments or links to the report. Returns { page } or { rep } (read from a pop-up). */
+       shows posted grades that way) may open a tab, move this tab, open a pop-up that holds the
+       assignments or links to the report, or show the report on the grades page itself.
+       Returns { page } or { rep } (read in place). */
     const openReport = t => locked(async () => {
       if (!t._link && buttonsDead) throw layoutErr('skipped after the first button failed');
       const el = await target(t);
@@ -267,10 +314,15 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       ctx.on('page', onPage);
       try {
         const before = sky.url();
+        const dialogs0 = t._link ? 0 : await sky.getByRole('dialog').count().catch(() => 0);
+        const panel0 = t._link ? '' : await panelSnap();
         const settle = async n => {
           for (let i = 0; i < n && !opened; i++) {
             if (sky.url() !== before) return 'nav';
-            if (!t._link && await sky.getByRole('dialog').last().isVisible().catch(() => false)) return 'dialog';
+            if (!t._link) {
+              if (await sky.getByRole('dialog').count().catch(() => 0) > dialogs0) return 'dialog';
+              if (i % 2) { const p = await panelSnap(); if (p && p !== panel0) return 'inline'; }
+            }
             await sky.waitForTimeout(500);
           }
           return opened ? 'tab' : sky.url() !== before ? 'nav' : 'nothing';
@@ -286,6 +338,25 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         let got = await settle(t._link ? 60 : 24);
         if (got === 'tab') return { page: opened, how: 'tab' };
         if (got === 'nav') return await sameTab();
+        if (got === 'inline') {
+          const { rep, snap } = await readPanel(panel0);
+          if (rep) {
+            const box = await panelBox();
+            const calc = box && box.getByRole('button', { name: /Calculation/i }).first();
+            if (calc && await calc.count().catch(() => 0)) {
+              try {
+                await calc.click({ timeout: 5000 });
+                const dlg = sky.getByRole('dialog').last();
+                await dlg.getByRole('row').nth(1).waitFor({ timeout: 6000 });
+                applyWeights(rep, parseWeights(await dlg.ariaSnapshot()));
+              } catch (e) { /* weights are optional */ }
+              await closeDlg();
+            }
+            await closePanel();
+            return { rep, how: 'on the page' };
+          }
+          throw layoutErr('report on the page not readable', { dlg: { ...summary(snap), shape: tableShape(snap, false) } });
+        }
         if (got === 'dialog') {
           const dlg = sky.getByRole('dialog').last();
           const snap = await dlg.ariaSnapshot({ timeout: 5000 }).catch(() => '');
@@ -301,9 +372,12 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           const tree = parseTree(snap), labels = [];
           walk(tree, n => { if (/^(button|link|heading|tab)$/.test(n.role) && SAFE_LABEL.test(clean(n.name))) labels.push(n.role + ':' + clean(n.name)); });
           await closeDlg();
+          buttonsDead = true;
           throw layoutErr('pop-up without a report', { dlg: { ...summary(snap), labels: labels.slice(0, 12) } });
         }
-        throw t._link ? Object.assign(new Error('Timeout waiting for the report tab'), { name: 'TimeoutError' }) : layoutErr('nothing happened');
+        if (t._link) throw Object.assign(new Error('Timeout waiting for the report tab'), { name: 'TimeoutError' });
+        buttonsDead = true;
+        throw layoutErr('nothing happened');
       } finally {
         ctx.off('page', onPage);
       }
@@ -330,9 +404,9 @@ export async function scrape(username, password, { step = () => {}, partial = ()
             await pr.getByRole('button', { name: /Calculation/i }).first().click({ timeout: 8000 });
             const dlg = pr.getByRole('dialog').first();
             await dlg.getByRole('row').nth(1).waitFor({ timeout: 8000 });
-            const w = parseWeights(await dlg.ariaSnapshot());
-            rep.cats.forEach(k => { const m = w.find(x => x.name.toLowerCase() === k.name.toLowerCase()); if (m) k.weight = m.weight; });
+            applyWeights(rep, parseWeights(await dlg.ariaSnapshot()));
           } catch (e) { /* weights are optional */ }
+          planoWeights(rep);
           if (rep.teacher && !c.teacher) c.teacher = rep.teacher;
           if (rep.pct != null) t.pct = rep.pct;
           t.start = rep.start; t.end = rep.end;
@@ -342,7 +416,6 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           t.err = true;
           failed++;
           const skipped = e && e.how === 'skipped after the first button failed';
-          if (!t._link && e && e.layout) buttonsDead = true;
           /* Never log e.message here: it can quote the row selector, which contains the class name. */
           if (!skipped) {
             const info = { step: rat, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e), cell: t._link ? 'link' : 'button', how: (e && e.how) || how || null };
@@ -358,12 +431,15 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       }
     };
     /* Attendance, messages and past years are extras: they run one after another beside the
-       progress reports, never fail the refresh, and each gives up after ATT_MS. */
+       progress reports, never fail the refresh, and each gives up after ATT_MS of its own work
+       (time spent queued behind grade clicks doesn't count). */
     const extra = async (name, links, parse, has, fail) => {
       const ta = Date.now();
-      let ap = null, astep = 'opening Skyward home in a new tab', timer = null;
+      let ap = null, astep = 'opening Skyward home in a new tab', timer = null, queued = 0, since = 0;
+      const inLine = fn => { since = Date.now(); return locked(() => { queued += Date.now() - since; since = 0; return fn(); }); };
+      const busy = () => Date.now() - ta - queued - (since ? Date.now() - since : 0);
       const run = (async () => {
-        ap = await locked(() => ctx.newPage());
+        ap = await inLine(() => ctx.newPage());
         await ap.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
         astep = 'finding the ' + name + ' link';
         let link = null;
@@ -373,7 +449,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }
         if (!link) throw Object.assign(new Error('layout'), { layout: true });
         astep = 'opening ' + name;
-        const tab = await locked(async () => {
+        const tab = await inLine(async () => {
           const pop = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
           await link.click({ timeout: 5000 });
           return pop;
@@ -390,7 +466,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         return out;
       })();
       run.catch(() => {});
-      const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
+      const cap = new Promise((_, no) => { timer = setInterval(() => { if (busy() > ATT_MS) no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })); }, 250); });
       try {
         const out = await Promise.race([run, cap]);
         console.log(name + ' ok ' + JSON.stringify({ rows: has(out), secs: Math.round((Date.now() - ta) / 100) / 10 }));
@@ -403,7 +479,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         console.error(name + ' skipped ' + JSON.stringify(info));
         return fail;
       } finally {
-        clearTimeout(timer);
+        clearInterval(timer);
         if (ap) await ap.close().catch(() => {});
       }
     };
