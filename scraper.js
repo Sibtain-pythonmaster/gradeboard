@@ -222,7 +222,8 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     }
 
     const TOTAL = jobs.length;
-    let done = 0, failed = 0, lock = Promise.resolve();
+    let done = 0, failed = 0, lock = Promise.resolve(), repMs = 0;
+    const hows = {};
     /* A new tab is matched to the click that opened it by waiting for the context's next
        page, so only one tab may open at a time. */
     const locked = async fn => {
@@ -263,21 +264,24 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     /* Skyward can show a posted grade's report right on the grades page: the same header and
        Description / Due Date / Score tables appear beside the grid, with no tab or pop-up.
        Read only the biggest box around them that doesn't also hold the grade grid. */
-    const GRIDHEAD = /^\s*(NW1|NW2|SE1|S1|NW3|NW4|SE2|S2|FIN|Missing Assignments)\s*$/i;
-    const panelBox = async () => {
-      const DESC = { name: /^\s*Description\s*$/i };
-      /* Header cells may be announced as column headers or plain cells, depending on the markup. */
-      const head = sky.getByRole('columnheader', DESC).or(sky.getByRole('cell', DESC)).last();
-      if (!await head.count().catch(() => 0)) return null;
+    /* One pass inside the page (role lookups over the whole grid are slow on a small CPU):
+       find the last visible "Description" header cell, climb while the parent doesn't also hold
+       the grid's period headers, and mark that box. Reads structure only, never text out. */
+    const PANEL = '[data-gb-panel]';
+    const markPanel = () => sky.evaluate(() => {
+      document.querySelectorAll('[data-gb-panel]').forEach(e => e.removeAttribute('data-gb-panel'));
+      const CELLS = 'th, td, [role=columnheader], [role=cell], [role=gridcell]';
+      const GRID = /^\s*(NW1|NW2|SE1|S1|NW3|NW4|SE2|S2|FIN|Missing Assignments)\s*$/i;
+      const heads = [...document.querySelectorAll(CELLS)].filter(c => /^\s*Description\s*$/i.test(c.textContent || '') && c.getClientRects().length);
+      const head = heads[heads.length - 1];
+      if (!head) return false;
+      const hasGrid = el => [...el.querySelectorAll(CELLS)].some(c => GRID.test(c.textContent || ''));
       let box = null;
-      for (let k = 1; k <= 12; k++) {
-        const b = head.locator('xpath=ancestor::*[' + k + ']');
-        if (!await b.count().catch(() => 0)) break;
-        if (await b.getByRole('columnheader', { name: GRIDHEAD }).or(b.getByRole('cell', { name: GRIDHEAD })).count().catch(() => 1)) break;
-        box = b;
-      }
-      return box;
-    };
+      for (let el = head.parentElement; el && el !== document.body && el !== document.documentElement && !hasGrid(el); el = el.parentElement) box = el;
+      if (box) box.setAttribute('data-gb-panel', '');
+      return !!box;
+    }).catch(() => false);
+    const panelBox = async () => (await markPanel()) ? sky.locator(PANEL).first() : null;
     const panelSnap = async () => { const b = await panelBox(); return b ? await b.ariaSnapshot({ timeout: 5000 }).catch(() => '') : ''; };
     /* Wait until the box shows something new and stops changing (it may load in steps). */
     const readPanel = async before => {
@@ -297,7 +301,8 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     const closePanel = async () => {
       const box = await panelBox();
       if (!box) return;
-      const x = box.getByRole('button', { name: /^\s*(close|×|x|back)\s*$/i }).first();
+      const CLOSE = { name: /^\s*(close|×|x|back)\s*$/i };
+      const x = box.getByRole('button', CLOSE).or(box.getByRole('link', CLOSE)).first();
       if (await x.count().catch(() => 0)) await x.click({ timeout: 3000 }).catch(() => {});
       else await sky.keyboard.press('Escape').catch(() => {});
     };
@@ -392,6 +397,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           if (!t._link && buttonsDead) throw layoutErr('skipped after the first button failed');
           const got = await openReport(t);
           how = got.how;
+          hows[how] = (hows[how] || 0) + 1;
           pr = got.page || null;
           let rep = got.rep || null;
           if (!rep) {
@@ -494,11 +500,13 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     if (jobs.length) {
       go('details', 'reading progress reports');
       say('Reading assignments (0 of ' + jobs.length + ')', 66);
+      const r0 = Date.now();
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
+      repMs = Date.now() - r0;
     }
     const ex = await extrasP;
     say('Done', 100);
-    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL }));
+    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL, how: hows, readSecs: Math.round(repMs / 100) / 10 }));
     return strip(ex);
   } catch (e) {
     if (e instanceof AuthError) { console.log('scrape stopped: wrong username or password (' + secs() + 's)'); throw e; }

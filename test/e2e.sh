@@ -45,7 +45,7 @@ check "server still up after the dead buttons" "$(curl -s -o /dev/null -w '%{htt
 
 echo "2d. Grade buttons that show the report on the grades page itself (no tab, no pop-up)"
 R=$(run '{"username":"Test.Inline","password":"good"}' 2>/dev/null)
-check "same-page report: assignments for both graded classes, weights 60/40, attendance kept" "$(echo "$R" | js 'const d=j.data||{};const c=d.classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&a.length===2&&!c.some(x=>x.terms.some(t=>t.err))&&(d.att||{}).rows&&d.att.rows.length===3?"y":"n")')"
+check "same-page report: assignments for both graded classes, weights 60/40, teacher not the Close link, attendance kept" "$(echo "$R" | js 'const d=j.data||{};const c=d.classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&a.length===2&&!c.some(x=>x.terms.some(t=>t.err))&&c.filter(x=>/Teacher/.test(x.teacher||"")).length===2&&(d.att||{}).rows&&d.att.rows.length===3?"y":"n")')"
 
 echo "3. Skyward missing from the app list (waits out a 45 s timeout)"
 R=$(run '{"username":"Test.NoSkyward","password":"good"}' 2>/dev/null)

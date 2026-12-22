@@ -151,6 +151,8 @@ assert.equal(Object.values(g.rows[1].vals).filter(v => v.text).length, 0, 'ADVIS
 
 const r = parseReport(rep);
 assert.deepEqual([r.teacher, r.pct, r.start, r.end], ['M Maghazy', 94.85, '10/19/2026', '12/18/2026']);
+// Shown on the grades page itself, the report box starts with a Close link: not the teacher.
+assert.equal(parseReport('- link "Close"\n' + rep).teacher, 'M Maghazy', 'Close link is not the teacher');
 assert.deepEqual(r.cats.map(c => [c.name, c.pct, c.e, c.p]), [['Major Grades', 92.5, 185, 200], ['Minor Grades', 96.88, 775, 800]]);
 assert.deepEqual(r.asg.map(a => [a.n, a.d, a.cat, a.pct, a.e, a.p]), [['Topic 3 Unit Test', '11/05/2026', 'Major Grades', 94, 94, 100], ['HW #1', '10/23/2026', 'Minor Grades', 100, 100, 100]]);
 

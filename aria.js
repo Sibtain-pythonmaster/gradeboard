@@ -98,7 +98,7 @@ export function parseReport(text) {
     if (n.role === 'table' || n.role === 'grid') seenTable = true;
     if (seenTable) return;
     const nm = clean(n.name);
-    if (!teacher && n.role === 'link' && nm && !/calculation|grading|print|scale|skip|home|message|task|new window|favorite/i.test(nm)) teacher = nm;
+    if (!teacher && n.role === 'link' && nm && !/calculation|grading|print|scale|skip|home|message|task|new window|favorite|^(close|back|cancel|ok|view|details?|comments?|attempts?)$/i.test(nm)) teacher = nm;
     const pm = nm.match(/(?:^|\s)(\d{1,3}(?:\.\d+)?)\s*%(?:\s|$)/);
     if (pct == null && pm) pct = parseFloat(pm[1]);
     const r = nm.match(/(\d{1,2}\/\d{1,2}\/\d{4})\s*-\s*(\d{1,2}\/\d{1,2}\/\d{4})/);
