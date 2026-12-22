@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages, parseTree, find, walk, clean } from './aria.js';
+import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages, tableShape, parseTree, find, walk, clean } from './aria.js';
 
 export class AuthError extends Error {}
 
@@ -178,9 +178,10 @@ export async function scrape(username, password, { step = () => {}, partial = ()
 
     say('Reading your grades', 58);
     go('grades', 'reading the grade table');
-    let grid = null;
+    let grid = null, gridSnap = '';
     for (let i = 0; i < 40; i++) {
-      grid = parseGrades(await snapOf(sky));
+      gridSnap = await snapOf(sky);
+      grid = parseGrades(gridSnap);
       if (grid.heads && grid.rows.length) break;
       await sky.waitForTimeout(750);
     }
@@ -199,12 +200,12 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         missing: r.vals.Missing ? num(r.vals.Missing.text) || 0 : 0,
         terms: periods.filter(p => r.vals[p] && r.vals[p].text).map(p => ({
           bucket: p, label: p, letter: r.vals[p].text, pct: num(r.vals[p].text), cats: [], asg: [],
-          _link: r.vals[p].link, _idx: r.vals[p].idx, _row: r
+          _link: r.vals[p].link, _btn: r.vals[p].button, _idx: r.vals[p].idx, _row: r
         }))
       };
     });
     const strip = (ex = {}) => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
-      classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _idx, _row, ...t }) => t) })),
+      classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _btn, _idx, _row, ...t }) => t) })),
       ...(ex.att ? { att: ex.att } : {}), ...(ex.msgs ? { msgs: ex.msgs } : {}), ...(ex.hist ? { hist: ex.hist } : {}) });
     partial(strip());
     say('Got your grades', 66);
@@ -213,7 +214,12 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     const withGrades = periods.filter(p => isDetailPeriod(p) && classes.some(c => c.terms.some(t => t.label === p)));
     const want = details === 'all' ? withGrades : withGrades.slice(-1);
     const jobs = [];
-    classes.forEach(c => c.terms.forEach(t => { if (want.includes(t.label) && t._link) jobs.push([c, t]); }));
+    classes.forEach(c => c.terms.forEach(t => { if (want.includes(t.label) && (t._link || t._btn)) jobs.push([c, t]); }));
+    if (!jobs.length && want.length) {
+      /* Nothing clickable in the period we wanted: log what its cells hold (counts only). */
+      const cnt = p => { const ts = classes.flatMap(c => c.terms.filter(t => t.label === p)); return { cells: ts.length, links: ts.filter(t => t._link).length, buttons: ts.filter(t => t._btn).length }; };
+      console.log('reports none ' + JSON.stringify({ want, cols: Object.fromEntries(periods.map(p => [p, cnt(p)]).filter(([, v]) => v.cells)), shape: tableShape(gridSnap, false) }));
+    }
 
     const TOTAL = jobs.length;
     let done = 0, failed = 0, lock = Promise.resolve();
@@ -231,7 +237,8 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         const row = sky.getByRole('row')
           .filter({ has: sky.getByRole('button', { name: new RegExp('^\\s*' + esc(r.name) + '\\s*' + esc(r.sub)) }) })
           .filter({ has: sky.getByRole('link') }).first();
-        const link = row.getByRole('cell').nth(t._idx).getByRole('link').first();
+        const cell = row.getByRole('cell').nth(t._idx);
+        const link = (t._link ? cell.getByRole('link') : cell.getByRole('button')).first();
         const pop = ctx.waitForEvent('page', { timeout: 30000 });
         await link.click();
         return await pop;
@@ -316,6 +323,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         /* Same rule as report failures: never log e.message. */
         const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
         info.diag = await diagOf(ap).catch(() => null);
+        if (ap && !ap.isClosed() && info.reason === 'layout') info.shape = await snapOf(ap, 4000).then(tableShape).catch(() => null);
         console.error(name + ' skipped ' + JSON.stringify(info));
         return fail;
       } finally {

@@ -82,7 +82,7 @@ export function parseGrades(text) {
     seen.add(key);
     const off = heads.length - r.cells.length;
     const vals = {};
-    r.cells.forEach((c, i) => { const h = heads[i + off]; if (h && i > 0) vals[h] = { text: c.text, link: c.link, idx: i }; });
+    r.cells.forEach((c, i) => { const h = heads[i + off]; if (h && i > 0) vals[h] = { text: c.text, link: c.link, button: c.button, idx: i }; });
     out.push({ name, sub, cell0: full, vals });
   }
   return { heads, rows: out };
@@ -228,11 +228,24 @@ export function parseHistory(text) {
 }
 /* Messages page → { heads, rows, empty }. Prefers a table with From/Subject/Date columns;
    otherwise each list item becomes a one-cell row. */
+const MONTHDAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i;
+const dated = s => DAYISH.test(s) || MONTHDAY.test(s);
+/* Safe shape of the biggest table, for logs: per row the number of cells, the text length and
+   whether it holds a date. No text. */
+export function tableShape(text, lengths = true) {
+  const tables = find(parseTree(text), n => n.role === 'table' || n.role === 'grid');
+  if (!tables.length) return null;
+  const big = tables.map(t => rowsOf(t)).sort((a, b) => b.length - a.length)[0];
+  return big.slice(0, 8).map(r => ({ c: r.cells.length, ...(lengths ? { n: r.cells.map(x => x.text.length) } : {}), d: r.cells.some(x => dated(x.text)) ? 1 : 0, l: r.cells.some(x => x.link) ? 1 : 0, b: r.cells.some(x => x.button) ? 1 : 0 }));
+}
 export function parseMessages(text) {
   const t = parseTables(text, 400).find(x => x.heads && x.heads.some(h => /from|sender|subject|message|title|teacher/i.test(h)));
   if (t) return { heads: t.heads, rows: t.rows.slice(0, 100), empty: false };
   const tree = parseTree(text);
-  const rows = find(tree, n => n.role === 'listitem' || n.role === 'article').map(n => [clean(nameOf(n)).slice(0, 400)]).filter(r => r[0] && DAYISH.test(r[0]));
+  let rows = find(tree, n => n.role === 'listitem' || n.role === 'article').map(n => [clean(nameOf(n)).slice(0, 400)]).filter(r => r[0] && dated(r[0]));
+  /* Skyward Qmlativ lists messages as a one-column table: each row's single cell holds the
+     sender, subject, date and preview together. */
+  if (!rows.length) rows = rowsOf(tree).filter(r => r.cells.length === 1).map(r => [r.cells[0].text.slice(0, 400)]).filter(r => r[0].length >= 12 && dated(r[0]));
   let empty = false;
   if (!rows.length) walk(tree, n => { if (/no (new )?messages|inbox is empty|nothing to (show|display)/i.test(n.name)) empty = true; });
   return { heads: rows.length ? ['Message'] : null, rows: rows.slice(0, 100), empty };

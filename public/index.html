@@ -988,7 +988,10 @@ function histYears() {
       const name = String(r[ci >= 0 ? ci : 0] || '').trim();
       return { id: 'h:' + (y.year || yi) + '|' + name + '|' + i, name, s1: s1 >= 0 ? num(r[s1]) : null, s2: s2 >= 0 ? num(r[s2]) : null, fin: fi >= 0 ? num(r[fi]) : null };
     }).filter(r => r.name && (r.s1 != null || r.s2 != null || r.fin != null));
-    if (rows.length) out.push({ key: 'sky:' + yi, year: y.year || '', grade: gm ? +gm[1] : null, src: 'sky', rows });
+    let grade = gm ? +gm[1] : null;
+    const ym = String(y.year || '').match(/^(\d{4})-(\d{4})$/), gy = gradYear();
+    if (grade == null && ym && gy) grade = 12 - (gy - +ym[2]);
+    if (rows.length) out.push({ key: 'sky:' + yi, year: y.year || '', grade, src: 'sky', rows });
   });
   past.forEach(p => out.push({ key: 'me:' + p.id, id: p.id, year: p.year, grade: num(p.grade), src: 'me', rows: (p.rows || []).map(r => ({ id: 'p:' + p.id + '|' + r.id, rid: r.id, name: r.name || '', s1: num(r.s1), s2: num(r.s2), fin: null, lv: r.lv, rk: r.rk })) }));
   return out.sort((a, b) => String(b.year).localeCompare(String(a.year)));
@@ -1020,6 +1023,26 @@ function gradYear() {
     if (gm && ym && +gm[1] >= 6) return +ym[2] + 12 - +gm[1];
   }
   for (const p of past) { const g = num(p.grade), ym = String(p.year || '').match(/^(\d{4})-(\d{4})$/); if (g && ym) return +ym[2] + 12 - g; }
+  const g = gradeNow();
+  return g ? (num(yearNow().slice(5)) || 0) + 12 - g : null;
+}
+/* This year's grade level, guessed from the courses that follow a fixed order in Plano. */
+function gradeNow() {
+  if (demo) return null;
+  const R = { i: 1, ii: 2, iii: 3, iv: 4 };
+  for (const c of data.classes) {
+    const n = String(c.name || '');
+    let m = n.match(/\benglish\s*(1|2|3|4|iv|iii|ii|i)\b/i);
+    if (m) return 8 + (num(m[1]) || R[m[1].toLowerCase()]);
+    if (/\bap\s*eng\w*\s*lang/i.test(n)) return 11;
+    if (/\bap\s*eng\w*\s*lit/i.test(n)) return 12;
+  }
+  for (const c of data.classes) {
+    const n = String(c.name || '');
+    if (/\bworld\s*geog/i.test(n)) return 9;
+    if (/\bu\.?\s*s\.?\s*hist|\bus\s*history|united states history/i.test(n)) return 11;
+    if (/\bgovernment\b|\bgovt\b|\beconomics\b/i.test(n)) return 12;
+  }
   return null;
 }
 const new2030 = () => { const g = gradYear(); return !!g && g >= 2030; };
@@ -1178,7 +1201,23 @@ function attInfo() {
   if (!A || !Array.isArray(A.rows)) return null;
   const H = (A.heads || []).map(h => String(h || ''));
   const at = re => H.findIndex(h => re.test(h));
-  const rows = A.rows.map(r => (Array.isArray(r) ? r : []).map(x => String(x == null ? '' : x)));
+  let rows = A.rows.map(r => (Array.isArray(r) ? r : []).map(x => String(x == null ? '' : x)));
+  /* Skyward Qmlativ shows one row per day and one column per class period (0, 1, 2, …), with
+     the code ("T", "PN", "AB - EXC", …) in each period that has one. Turn that into one entry
+     per period so classes and exam exemptions can be matched. */
+  const perCols = H.map((h, i) => /^\d{1,2}$/.test(h.trim()) ? i : -1).filter(i => i >= 0);
+  if (perCols.length >= 3) {
+    const dc = at(/date|day/i);
+    const wide = [];
+    rows.forEach(r => perCols.forEach(i => {
+      const v = (r[i] || '').trim();
+      if (!v) return;
+      const m = v.match(/^([A-Z0-9]{1,5})\s*[-–]\s*(.+)$/);
+      wide.push([dc >= 0 ? r[dc] : (r.find(x => DAYISH.test(x)) || ''), H[i].trim(), m ? m[1] : v.length <= 6 ? v : '', m ? v : v.length <= 6 ? '' : v]);
+    }));
+    H.length = 0; H.push('Date', 'Period', 'Code', 'Description');
+    rows = wide;
+  }
   let di = at(/date|day/i);
   if (di < 0 && rows.length) di = rows[0].findIndex(x => DAYISH.test(x));
   const pi = at(/period|^per\b|hour/i), ci = at(/class|course|section/i), ki = at(/code|attendance|type|status/i);

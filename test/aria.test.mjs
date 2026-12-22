@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages } from '../aria.js';
+import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages, tableShape } from '../aria.js';
 import { summary, classify, apiOf, ScrapeError } from '../scraper.js';
 // Real snapshot shapes copied from the Plano Skyward pages (with [ref] markers, as the cloud browser printed them)
 const grid = `- main [ref=a]:
@@ -283,4 +283,22 @@ assert.deepEqual(parseMessages('- list:\n  - listitem: Ms Lee 12/03/2026 Field t
 assert.equal(parseMessages('- main:\n  - paragraph: You have no messages.').empty, true);
 const dm = JSON.stringify(summary(msgSnap)) + JSON.stringify(summary(histSnap));
 for (const secret of ['Teacher0', 'calculator', 'ENGLISH', 'GEOMETRY', '2025-2026 Grade 9']) assert.ok(!dm.includes(secret), 'extras diag leaks ' + secret);
+// Qmlativ-style message list: a one-column table, one message per row.
+const oneCol = `- table:
+  - rowgroup:
+    - row "Inbox":
+      - cell "Inbox"
+    - row "M Teacher0 Unit 4 test moved 12/15/2026 Bring a calculator.":
+      - cell "M Teacher0 Unit 4 test moved 12/15/2026 Bring a calculator.":
+        - button "Open"
+    - row "W Teacher2 DBQ feedback Dec 2 Comments are posted.":
+      - cell "W Teacher2 DBQ feedback Dec 2 Comments are posted."`;
+const oc = parseMessages(oneCol);
+assert.deepEqual(oc.heads, ['Message']);
+assert.equal(oc.rows.length, 2);
+assert.ok(oc.rows[0][0].includes('Unit 4 test moved'));
+const sh = tableShape(oneCol);
+assert.deepEqual(sh.map(r => [r.c, r.d, r.b]), [[1, 0, 0], [1, 1, 1], [1, 1, 0]]);
+for (const secret of ['Teacher0', 'calculator', 'DBQ']) assert.ok(!JSON.stringify(sh).includes(secret), 'table shape leaks ' + secret);
+assert.ok(!('n' in tableShape(oneCol, false)[0]), 'grid shape keeps text lengths');
 console.log('aria tests passed');
