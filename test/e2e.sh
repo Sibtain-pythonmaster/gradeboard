@@ -25,6 +25,7 @@ R=$(run '{"username":"Test.User","password":"good","remember":true}' 2>"$T/steps
 echo "  steps: $(awk '!seen[$0]++' "$T/steps" | tr '\n' '|')"
 echo "$R" | js 'if(j.error)return console.log("  error:",j.error);const d=j.data;console.log("  periods",d.periods.join(","));d.classes.forEach(c=>console.log("  ",c.name,"|",c.period,c.time,"|",c.teacher,"| missing",c.missing,"|",c.terms.map(t=>t.label+"="+t.pct+(t.asg.length?"("+t.asg.length+" asg, w="+t.cats.map(k=>k.weight).join("/")+")":"")).join(" ")))'
 check "3 classes, assignments for the 2 graded ones, weights 60/40, token issued" "$(echo "$R" | js 'const c=(j.data||{}).classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&j.token&&c.length===3&&a.length===2?"y":"n")')"
+check "attendance read: 3 entries with headers, rowspan date filled down" "$(echo "$R" | js 'const a=(j.data||{}).att||{};const r=a.rows||[];process.stdout.write(r.length===3&&(a.heads||[]).includes("Code")&&/12\/01\/2026/.test((r[1]||[])[0]||"")?"y":"n")')"
 TOK=$(echo "$R" | js 'process.stdout.write(j.token||"")')
 
 echo "2. Refresh with the remember-me token"

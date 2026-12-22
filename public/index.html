@@ -2,153 +2,173 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gradeboard</title>
-<meta name="description" content="A friendly grade dashboard for Plano ISD students: sign in once and see your Skyward grades, assignments, what-if scores, GPA and a homework planner.">
+<meta name="description" content="A friendly grade dashboard for Plano ISD students: sign in once and see your Skyward grades, semester averages, GPA, attendance, what-if scores and a homework planner.">
 <meta name="theme-color" content="#1d4ed8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1020);--card:light-dark(#ffffff,#141b31);--soft:light-dark(#f2f5fc,#1a2340);--ink:light-dark(#0f1b33,#eef2ff);--mute:light-dark(#5a6987,#9ba8c4);--line:light-dark(#e2e8f4,#273152);--blue:light-dark(#1d4ed8,#15306f);--blue2:light-dark(#163fb3,#0f2456);--acc:#ff6b4a;--ga:light-dark(#0b8f69,#34d399);--gb:light-dark(#2563eb,#7aa2ff);--gc:light-dark(#c26a00,#fbbf24);--gf:light-dark(#d62828,#ff7b7b)}
+:root{color-scheme:light dark;--bg:light-dark(#f3f5fa,#0b1020);--card:light-dark(#ffffff,#131a2e);--soft:light-dark(#eef2f9,#1b2440);--ink:light-dark(#0f1b33,#eef2ff);--mute:light-dark(#5a6987,#9ba8c4);--line:light-dark(#e3e8f2,#263051);--blue:light-dark(#1d4ed8,#3563e9);--acc:#ff6b4a;--ga:light-dark(#0b8f69,#34d399);--gb:light-dark(#2563eb,#7aa2ff);--gc:light-dark(#c26a00,#fbbf24);--gf:light-dark(#d62828,#ff7b7b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip}
-h1,h2,h3,.num{font-family:Outfit,Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+body:has(dialog[open]){overflow:hidden}
+h1,h2,h3,.num{font-family:Outfit,Inter,system-ui,sans-serif;line-height:1.1;margin:0}
+table,.num{font-variant-numeric:tabular-nums}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,4vw,env(safe-area-inset-left,0px));padding-right:max(16px,4vw,env(safe-area-inset-right,0px))}
+.muted{color:var(--mute)}.small{font-size:14px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ga{color:var(--ga)}.gb{color:var(--gb)}.gc{color:var(--gc)}.gf{color:var(--gf)}
 .btn{min-height:44px;padding:10px 18px;border-radius:12px;border:0;background:var(--blue);color:#fff;font-weight:600}
 .btn.ghost{background:var(--soft);color:var(--ink)}
+.btn:disabled{opacity:.6;cursor:default}
+.linkbtn{background:none;border:0;padding:0;color:var(--gb);font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:32px}
 .chip{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:500;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.muted{color:var(--mute)}
-.small{font-size:14px}
-.ga{color:var(--ga)}.gb{color:var(--gb)}.gc{color:var(--gc)}.gf{color:var(--gf)}
-input[type=text],input[type=password],input[type=number],input[type=date],select,textarea{font-size:16px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:100%}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}
+input[type=text],input[type=password],input[type=number],input[type=date],select{font-size:16px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);width:100%}
+.est{font-style:italic}
+.sw{display:inline-flex;align-items:center;gap:10px;font-size:15px;cursor:pointer}
+.sw input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;border-radius:99px;background:var(--line);position:relative;margin:0;cursor:pointer;transition:background .2s}
+.sw input::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.sw input:checked{background:var(--blue)}
+.sw input:checked::after{transform:translateX(18px)}
+body.privacy :is(.h-big,.stats b,.trio b,.tile .tn,.gt td:not(.cn):not(.pc),.gbx .L,.gbx .P,.ctab td:not(:first-child),.arow .s,.ahead .ap,.pill,.delta,.evr,.g-in,.semout b){filter:blur(8px);user-select:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
 <style>
-header{background:var(--blue);color:#fff;padding-top:max(14px,env(safe-area-inset-top,0px))}
-.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:6px 4px}
-.brand{display:flex;align-items:center;gap:10px;font:700 22px Outfit,sans-serif;margin-right:auto}
-.brand svg{flex:none}
-.upd{font-size:14px;opacity:.85}
-header .btn{background:#fff;color:var(--blue2)}
-.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 32px;align-items:end;padding-block:18px 18px}
-.big{font:700 clamp(64px,13vw,112px)/.9 Outfit,sans-serif;letter-spacing:-.02em}
-.big small{font-size:.32em;font-weight:600;opacity:.8;margin-left:6px;letter-spacing:0}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.stat{background:rgba(255,255,255,.12);border-radius:16px;padding:12px 14px}
-.stat b{display:block;font:700 30px/1.1 Outfit,sans-serif}
-.stat span{font-size:14px;opacity:.85}
-.stat.hot b{color:#ffd2c7}
-.terms{display:flex;gap:8px;overflow-x:auto;padding-block:2px 18px;scrollbar-width:none}
-.terms .chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
-.terms .chip[aria-pressed=true]{background:#fff;color:var(--blue2);border-color:#fff}
-.demo{background:var(--acc);color:#2a0d05;font-size:14px;font-weight:600;text-align:center;padding:8px 16px}
-.sync{background:var(--soft);color:var(--ink);font-size:14px;font-weight:600;padding:8px max(16px,4vw)}
-.sync-row{display:flex;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto}
-.sbar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;max-width:1240px;margin:6px auto 0}
-.sbar i{display:block;height:100%;width:0;background:var(--blue);border-radius:6px;transition:width .5s ease}
+.app{display:grid;grid-template-columns:92px minmax(0,1fr);min-height:100vh;min-height:100dvh}
+nav.side{position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 6px;background:var(--card);border-right:1px solid var(--line);overflow-y:auto;scrollbar-width:none;z-index:10}
+nav.side .mark{display:flex;margin-bottom:12px;border-radius:12px}
+nav.side .nv{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:80px;min-height:58px;padding:6px 2px;border-radius:14px;color:var(--mute);text-decoration:none;font:600 11px/1.15 Inter,sans-serif;background:none;border:0;text-align:center}
+nav.side .nv:hover{background:var(--soft);color:var(--ink)}
+nav.side .nv[aria-current=page]{background:var(--soft);color:var(--ink)}
+nav.side .nv[aria-pressed=true]{color:var(--acc)}
+nav.side svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.badge{position:absolute;top:4px;right:14px;background:var(--acc);color:#fff;font:700 11px/16px Inter,sans-serif;border-radius:99px;padding:0 5px;min-width:16px;text-align:center;font-style:normal}
+.grow{flex:1}
+.content{padding:22px clamp(16px,3vw,36px) 40px;width:100%;max-width:1340px}
+@media(max-width:899px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  nav.side{flex-direction:row;height:auto;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top,0px));border-right:0;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
+  nav.side .mark{margin:0 4px 0 2px;flex:none}
+  nav.side .nv{flex:none;width:auto;min-width:70px;padding:6px 8px}
+  .grow{display:none}
+  .badge{right:6px}
+}
+.demo{background:var(--acc);color:#2a0d05;font-size:14px;font-weight:600;padding:10px 16px;border-radius:14px;margin-bottom:14px}
+.demo button{background:none;border:0;text-decoration:underline;font-weight:700;color:inherit;min-height:32px;padding:0}
+.sync{background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:14px;font-weight:600;padding:10px 14px;margin-bottom:14px}
 .sync[hidden]{display:none}
-.spin{width:16px;height:16px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--blue);animation:sp 1s linear infinite;flex:none}
-@keyframes sp{to{transform:rotate(360deg)}}
-.demo button{background:none;border:0;text-decoration:underline;font-weight:700;color:inherit;min-height:32px}
-@media(max-width:720px){.hero{grid-template-columns:minmax(0,1fr)}}
-</style>
-<header>
-  <div class="wrap">
-    <div class="top">
-      <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#fff"/><path d="M7 20l5-6 4 3 7-9" stroke="#ff6b4a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Gradeboard</div>
-      <span class="upd" id="upd"></span>
-      <button class="btn" id="go-connect">Sign in</button>
-    </div>
-    <div class="hero">
-      <div>
-        <div class="small" id="avg-label">Average</div>
-        <div class="big num" id="avg"></div>
-      </div>
-      <div class="stats">
-        <div class="stat"><b id="st-gpa"></b><span>Weighted GPA (est.)</span></div>
-        <div class="stat hot"><b id="st-miss"></b><span>Missing</span></div>
-        <div class="stat"><b id="st-due"></b><span>Due this week</span></div>
-      </div>
-    </div>
-    <div class="terms" id="terms" role="group" aria-label="Grading period"></div>
-  </div>
-</header>
-<div class="demo" id="demo" hidden>These are sample grades. <button id="demo-go">Sign in with your PISD account</button> to see yours.</div>
-<div class="sync" id="sync" hidden role="status"><div class="sync-row"><span id="sync-t">Updating your grades…</span><b id="sync-p">0%</b></div><div class="sbar"><i id="sync-bar"></i></div></div>
-
-<style>
-nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
-nav.tabs a{flex:none;display:flex;align-items:center;gap:6px;min-height:52px;padding:0 14px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
-nav.tabs a[aria-current=page]{color:var(--ink);border-color:var(--acc)}
-nav.tabs .badge{background:var(--acc);color:#fff;font-size:12px;border-radius:999px;padding:1px 7px}
-main{padding-block:22px 40px}
+.sync-row{display:flex;justify-content:space-between;gap:12px}
+.sbar{height:6px;background:var(--soft);border-radius:6px;overflow:hidden;margin-top:8px}
+.sbar i{display:block;height:100%;width:0;background:var(--blue);border-radius:6px;transition:width .5s ease}
+.phead{display:flex;align-items:flex-end;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px}
+.phead h1{font-size:clamp(26px,3.4vw,34px);font-weight:700}
+.phead .grow{display:block;flex:1}
+.syncline{color:var(--mute);font-size:14px;margin-top:6px;display:flex;flex-wrap:wrap;gap:0 6px;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.card h2{font-size:20px;font-weight:600}
+.chead{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.chead h2{margin-right:auto}
+.more{color:var(--gb);text-decoration:none;font-weight:600;font-size:14px}
+.more:hover{text-decoration:underline}
 section[data-view]{display:none}
 section[data-view].on{display:block}
-.sec-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.sec-h h2{font-size:28px;margin-right:auto}
+.empty{padding:26px;border:2px dashed var(--line);border-radius:18px;text-align:center;color:var(--mute)}
+.note{font-size:14px;color:var(--mute);margin:12px 0 0}
+.scroll{overflow-x:auto}
 </style>
-<nav class="tabs" aria-label="Sections"><div class="wrap">
-  <a href="#grades" data-tab="grades">Grades</a>
-  <a href="#assignments" data-tab="assignments">Assignments <span class="badge" id="b-miss" hidden></span></a>
-  <a href="#planner" data-tab="planner">Planner <span class="badge" id="b-plan" hidden></span></a>
-  <a href="#gpa" data-tab="gpa">GPA</a>
-  <a href="#account" data-tab="account" id="tab-acct">Sign in</a>
-</div></nav>
 
-<main class="wrap">
+<div class="app">
+<nav class="side" aria-label="Sections">
+  <a class="mark" href="#home" aria-label="Gradeboard home"><svg width="38" height="38" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="9" fill="#1d4ed8"/><path d="M7 20l5-6 4 3 7-9" stroke="#ff6b4a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+  <a class="nv" href="#home" data-tab="home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a class="nv" href="#grades" data-tab="grades"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Grades</a>
+  <a class="nv" href="#assignments" data-tab="assignments"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l1 2h2a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h2zM8 12l3 3 5-6"/></svg>Assignments<i class="badge" id="b-miss" hidden></i></a>
+  <a class="nv" href="#planner" data-tab="planner"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 10h16M8 3v4M16 3v4"/></svg>Planner<i class="badge" id="b-plan" hidden></i></a>
+  <a class="nv" href="#gpa" data-tab="gpa"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20V12M10 20V6M14 20V10M18 20V4"/></svg>GPA</a>
+  <a class="nv" href="#attendance" data-tab="attendance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Attendance</a>
+  <a class="nv" href="#activity" data-tab="activity"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>Activity</a>
+  <span class="grow"></span>
+  <button class="nv" id="eye" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span id="eye-t">Hide grades</span></button>
+  <a class="nv" href="#settings" data-tab="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+</nav>
+
+<div class="content">
+<div class="demo" id="demo" hidden>These are sample grades. <button id="demo-go">Sign in with your PISD account</button> to see yours.</div>
+<div class="sync" id="sync" hidden role="status"><div class="sync-row"><span id="sync-t">Updating your grades…</span><b id="sync-p">0%</b></div><div class="sbar"><i id="sync-bar"></i></div></div>
+<main>
 
 <style>
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 16px 12px;text-align:left;width:100%;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(15,27,51,.05)}
-.card:hover{border-color:var(--mute)}
-.card .row1{display:flex;gap:12px;align-items:flex-start}
-.card h3{font-size:19px;font-weight:600;margin-right:auto;padding-top:4px}
-.card .g{font:700 38px/1 Outfit,sans-serif}
-.card .who{font-size:14px;color:var(--mute)}
-.spark{width:100%;height:40px;display:block}
-.spark path{fill:none;stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-.tchips{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
-.tchips span{background:var(--soft);border-radius:8px;padding:2px 8px}
-.tchips .m{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--gf);font-weight:600}
-.soon{margin-top:26px}
-.soon h3{font-size:20px;margin-bottom:10px}
-.empty{padding:28px;border:2px dashed var(--line);border-radius:20px;text-align:center;color:var(--mute)}
+.dash{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,350px);gap:16px;align-items:start}
+.hero{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px 28px}
+.h-top{display:flex;gap:6px 16px;align-items:flex-end;flex-wrap:wrap}
+.h-big{font:700 clamp(46px,6.5vw,66px)/.95 Outfit,sans-serif;letter-spacing:-.02em}
+.h-lab{font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.stats b{display:block;font:700 24px/1.15 Outfit,sans-serif}
+.stats span{font-size:13px;color:var(--mute)}
+.insight{margin:14px 0 0;padding-top:12px;border-top:1px dashed var(--line);font-size:15px;display:flex;gap:8px}
+.insight svg{flex:none;margin-top:3px}
+.h-right{border-left:1px solid var(--line);padding-left:26px}
+.trend-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;font-weight:600}
+.trend-h b{font:700 20px Outfit,sans-serif}
+.side-col{display:grid;gap:16px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.trio b{display:block;font:700 22px/1.2 Outfit,sans-serif}
+.trio span{font-size:13px;color:var(--mute)}
+.latest{font-size:14px;color:var(--mute);margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.lc{width:100%;height:auto;display:block;overflow:visible}
+.lc .gl{stroke:var(--line);stroke-width:1}
+.lc text{font:10px Inter,sans-serif;fill:var(--mute)}
+@media(max-width:1100px){.dash{grid-template-columns:minmax(0,1fr)}.side-col{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.h-right{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:14px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gt{width:100%;border-collapse:collapse}
+.gt th{font-size:13px;font-weight:600;color:var(--mute);text-align:right;padding:6px 8px;white-space:nowrap}
+.gt th.cl{text-align:left}
+.gt td{padding:9px 8px;border-top:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:600}
+.gt tr.row{cursor:pointer}
+.gt tr.row:hover td{background:var(--soft)}
+.gt td.cn{text-align:left;white-space:normal}
+.gt td.nil{color:var(--mute);font-weight:400}
+.gt td.semv{font:700 18px Outfit,sans-serif}
+.gt.big td{font:600 20px Outfit,sans-serif;padding:11px 10px}
+.gt.big td.cn{font:600 16px Inter,sans-serif}
+.gt td.est{font-style:italic}
+.pc{width:40px}
+.per{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--soft);font:700 13px Inter,sans-serif;color:var(--ink)}
+.rowbtn{background:none;border:0;padding:0;font-weight:600;text-align:left;color:inherit;min-height:28px}
+.rowbtn:hover{text-decoration:underline}
+.lt{font:700 13px Inter,sans-serif;margin-left:6px;display:inline-block;min-width:24px;text-align:left}
+.mtag{display:inline-block;font:700 12px Inter,sans-serif;border-radius:6px;padding:1px 6px;margin-left:8px;background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--gf);vertical-align:1px}
+.ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ev:first-child{border-top:0}
+.evc{font-weight:600}
+.evt{font-size:15px}
+.evs{font-size:13px;color:var(--mute)}
+.evr{text-align:right;display:grid;gap:2px;justify-items:end}
+.delta{font:700 13px Inter,sans-serif;border-radius:8px;padding:2px 8px;background:var(--soft)}
+.delta.up{color:var(--ga);background:color-mix(in srgb,var(--ga) 14%,transparent)}
+.delta.down{color:var(--gf);background:color-mix(in srgb,var(--gf) 14%,transparent)}
 </style>
+<section data-view="home" id="v-home"></section>
+
 <section data-view="grades" id="v-grades">
-  <div class="cards" id="cards"></div>
-  <div class="soon"><h3>Coming up</h3><div id="soon"></div></div>
+  <div class="phead"><h1>Grades</h1><span class="grow"></span><div class="seg" id="semseg" role="group" aria-label="Semester"></div></div>
+  <div class="card"><div class="scroll" id="gtable"></div><p class="note" id="gnote"></p></div>
 </section>
 
 <style>
-.back{background:none;border:0;color:var(--gb);font-weight:600;min-height:44px;padding:0;margin-bottom:6px}
-.dhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
-.dhead h2{font-size:clamp(28px,5vw,42px)}
-.dg{font:700 clamp(52px,10vw,80px)/.9 Outfit,sans-serif;text-align:right}
-.dg small{display:block;font:600 15px Inter,sans-serif;color:var(--mute);margin-top:6px}
-.proj{font:600 18px Outfit,sans-serif}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:14px}
-.panel h3{font-size:19px;margin-bottom:10px}
-.chart{position:relative;height:190px}
-.chart svg{position:absolute;top:0;bottom:0;left:30px;right:0;width:calc(100% - 30px);height:100%;overflow:visible}
-.chart .yl{position:absolute;left:0;font-size:12px;color:var(--mute);transform:translateY(-50%)}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.two .panel{margin-top:14px}
-.catrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin-bottom:12px;font-size:15px}
-.bar{grid-column:1/-1;height:10px;background:var(--soft);border-radius:9px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:9px}
-.need{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.need label{font-size:13px;color:var(--mute)}
-.needout{margin-top:10px;font-weight:600;font-size:17px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.search{max-width:320px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .alist{list-style:none;margin:0;padding:0}
 .alist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .alist li:first-child{border-top:0}
@@ -157,22 +177,11 @@ section[data-view].on{display:block}
 .pill{font:700 15px Outfit,sans-serif;border-radius:10px;padding:4px 10px;background:var(--soft);text-align:center;min-width:56px}
 .tag{font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;background:color-mix(in srgb,var(--acc) 20%,transparent);color:var(--gf)}
 .tag.n{background:var(--soft);color:var(--mute)}
-.wi input{width:76px;min-height:40px;text-align:right}
-.catname{font:600 15px Outfit,sans-serif;color:var(--mute);margin:14px 0 2px}
-.addrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:8px;margin-top:12px}
-@media(max-width:720px){.two{grid-template-columns:minmax(0,1fr)}.addrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.addrow .btn{grid-column:1/-1}}
-</style>
-<section data-view="class" id="v-class"></section>
-
-<style>
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.search{max-width:320px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
 </style>
 <section data-view="assignments" id="v-assign">
-  <div class="sec-h"><h2>Assignments</h2><input type="text" class="search" id="aq" placeholder="Search assignments" aria-label="Search assignments"></div>
+  <div class="phead"><h1>Assignments</h1><span class="grow"></span><input type="text" class="search" id="aq" placeholder="Search assignments" aria-label="Search assignments"></div>
   <div class="filters" id="af" role="group" aria-label="Filter"></div>
-  <div class="panel" style="margin-top:0"><ul class="alist" id="alist"></ul></div>
+  <div class="card"><ul class="alist" id="alist"></ul></div>
 </section>
 
 <style>
@@ -192,11 +201,12 @@ section[data-view].on{display:block}
 .task .ia{display:flex;gap:2px}
 .ib{background:none;border:0;min-width:44px;min-height:44px;border-radius:10px;color:var(--mute);font-weight:600;font-size:14px}
 .ib:hover{background:var(--soft)}
+#soon .task{background:var(--soft);border-color:transparent}
 @media(max-width:720px){.pform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pform .t{grid-column:1/-1}}
 </style>
 <section data-view="planner" id="v-planner">
-  <div class="sec-h"><h2>Homework planner</h2></div>
-  <form class="panel pform" id="pform" style="margin-top:0">
+  <div class="phead"><h1>Homework planner</h1></div>
+  <form class="card pform" id="pform">
     <div class="t"><label for="p-title">What's due</label><input type="text" id="p-title" placeholder="e.g. Chapter 12 reading notes" required></div>
     <div><label for="p-class">Class</label><select id="p-class"></select></div>
     <div><label for="p-date">Due date</label><input type="date" id="p-date" required></div>
@@ -208,34 +218,69 @@ section[data-view].on{display:block}
 </section>
 
 <style>
-.gpa-top{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px}
-.gpa-top .num{font-size:clamp(48px,9vw,72px);font-weight:700}
-.gpa-top span{display:block;color:var(--mute);font-size:14px}
-.gtable{width:100%;border-collapse:collapse}
-.gtable th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 8px}
-.gtable td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:middle}
-.gtable td:first-child{font-weight:500}
-.gtable input{width:90px}
-.gtable select{min-width:130px}
-.note{font-size:14px;color:var(--mute);margin-top:12px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.tile{text-align:center}
+.tile .ty{font-size:13px;color:var(--mute)}
+.tile .tn{font:700 clamp(36px,5vw,48px)/1.05 Outfit,sans-serif;margin:4px 0}
+.tile .tl{font-weight:600}
+.gtab{width:100%;border-collapse:collapse}
+.gtab th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 8px;white-space:nowrap}
+.gtab th.r,.gtab td.r{text-align:right}
+.gtab td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:middle}
+.gtab td.cn{font-weight:600}
+.gtab input[type=number]{width:96px}
+.gtab input[type=text]{min-width:160px}
+.gtab select{min-width:150px}
+.gtab input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue)}
+.ptab{border-collapse:collapse;font-size:14px;margin-top:10px}
+.ptab th,.ptab td{padding:4px 10px;border-top:1px solid var(--line);text-align:right}
+.ptab th:first-child,.ptab td:first-child{text-align:left}
+details summary{cursor:pointer;color:var(--gb);font-weight:600;font-size:14px;margin-top:12px;min-height:32px}
+@media(max-width:640px){.tiles{grid-template-columns:minmax(0,1fr)}.tile{display:flex;align-items:center;gap:12px;text-align:left}.tile .tn{order:-1}}
 </style>
 <section data-view="gpa" id="v-gpa">
-  <div class="sec-h"><h2>GPA calculator</h2></div>
-  <div class="gpa-top"><div><div class="num" id="g-w"></div><span>Weighted GPA</span></div><div><div class="num" id="g-u"></div><span>Unweighted (4.0)</span></div></div>
-  <div class="panel"><div class="scroll"><table class="gtable stack"><thead><tr><th>Class</th><th>Level</th><th>Grade</th><th>Points</th></tr></thead><tbody id="gbody"></tbody></table></div>
-  <p class="note">A 90 or higher earns the full points for the level, 80s one point less, 70s two less, below 70 zero. Plano ISD counts AP, IB and dual credit up to 5.0 and its weighted advanced level up to 4.5, so double-check each class's level against your course guide. This uses your current grades, so it's an estimate; your official GPA uses semester grades.</p></div>
+  <div class="phead"><h1>GPA</h1><span class="muted small">Plano ISD grade points · this school year</span></div>
+  <div class="tiles">
+    <div class="card tile"><div class="tn num" id="g-r"></div><div><div class="tl">Ranked</div><div class="ty">English, math, science, social studies</div></div></div>
+    <div class="card tile"><div class="tn num" id="g-w"></div><div><div class="tl">Weighted</div><div class="ty">All classes, with honors and AP points</div></div></div>
+    <div class="card tile"><div class="tn num" id="g-u"></div><div><div class="tl">Unweighted</div><div class="ty">All classes on a 4.0 scale</div></div></div>
+  </div>
+  <div class="card">
+    <div class="chead"><h2>Semester grades</h2><button class="btn ghost" id="gx-add">+ Class not in Skyward</button></div>
+    <div class="scroll"><table class="gtab"><thead><tr><th>Course</th><th>Level</th><th>Semester</th><th>Grade</th><th class="r">Unweighted</th><th class="r">Weighted</th><th>Ranked</th></tr></thead><tbody id="gbody"></tbody><tbody id="gxbody"></tbody></table></div>
+    <p class="note">Change a grade to try a what-if; clear the box to go back to Skyward's. Grades in <i>italics</i> are estimates: until Skyward posts a semester grade, Gradeboard counts each nine weeks as 40% and the exam as 20%. Check each class's level and whether it counts for rank against your course guide.</p>
+    <details><summary>Plano ISD grade point chart</summary>
+      <table class="ptab"><thead><tr><th>Grade</th><th>AP / IB</th><th>Honors</th><th>Regular</th></tr></thead><tbody id="ptab"></tbody></table>
+      <p class="note">From Plano ISD board policy EIC (LOCAL), adopted 5/5/2026. Grades are rounded to a whole number first, so 89.5 counts as 90. The ranked GPA uses only English, math, science and social studies courses.</p>
+    </details>
+  </div>
 </section>
 
 <style>
-.login{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.att-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;align-items:start}
+.code{display:inline-block;font:700 12px Inter,sans-serif;border-radius:6px;padding:2px 7px;background:var(--soft)}
+.code.t{background:color-mix(in srgb,var(--gc) 18%,transparent);color:var(--gc)}
+.gt.att td{font-weight:400;text-align:left;white-space:normal}
+.gt.att th{text-align:left}
+@media(max-width:900px){.att-grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section data-view="attendance" id="v-att"></section>
+
+<style>
+.aday h3{font-size:15px;font-weight:600;color:var(--mute);margin:18px 0 8px;font-family:Inter,sans-serif}
+.aday:first-child h3{margin-top:0}
+</style>
+<section data-view="activity" id="v-act"></section>
+
+<style>
+.setgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
 .lform label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .lform .row{display:flex;align-items:center;gap:10px;margin-top:14px;min-height:44px}
 .lform .row input{width:22px;height:22px;accent-color:var(--blue)}
 .lform .btn{width:100%;margin-top:16px;font-size:17px}
 .prog{margin-top:14px;display:none}
 .prog.on{display:block}
-.track{height:10px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:8px}
-.track{height:12px}
+.track{height:12px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:8px}
 .track i{display:block;height:100%;width:0;background:var(--blue);border-radius:9px;transition:width .5s ease}
 .prow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .prow b{font-size:22px}
@@ -244,37 +289,52 @@ section[data-view].on{display:block}
 .facts{margin:0;padding-left:20px}
 .facts li{margin-bottom:8px}
 .acct{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-@media(max-width:720px){.login{grid-template-columns:minmax(0,1fr)}}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.srow:first-of-type{border-top:0}
+.srow .sl b{display:block;font-weight:600}
+.srow .sl span{font-size:14px;color:var(--mute)}
+.stack{display:grid;gap:16px}
+@media(max-width:900px){.setgrid{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section data-view="account" id="v-account">
-  <div class="login">
-    <div class="panel" style="margin-top:0">
-      <div id="signed-out">
-        <h2 style="font-size:28px">Sign in</h2>
-        <p class="muted" style="margin:8px 0 0">Use the same PISD username and password you use for Webdesk.</p>
-        <form class="lform" id="lform" autocomplete="on">
-          <label for="l-user">PISD username</label>
-          <input type="text" id="l-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="FirstName.LastName" required>
-          <label for="l-pass">Password</label>
-          <input type="password" id="l-pass" name="password" autocomplete="current-password" required>
-          <div class="row"><input type="checkbox" id="l-rem" checked><label for="l-rem" style="margin:0;color:var(--ink)">Remember me on this device so grades update on their own</label></div>
-          <button class="btn" id="l-go">Sign in and get my grades</button>
-        </form>
+<section data-view="settings" id="v-settings">
+  <div class="phead"><h1>Settings</h1></div>
+  <div class="setgrid">
+    <div class="stack">
+      <div class="card">
+        <div id="signed-out">
+          <h2 style="font-size:24px">Sign in</h2>
+          <p class="muted" style="margin:8px 0 0">Use the same PISD username and password you use for Webdesk.</p>
+          <form class="lform" id="lform" autocomplete="on">
+            <label for="l-user">PISD username</label>
+            <input type="text" id="l-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="FirstName.LastName" required>
+            <label for="l-pass">Password</label>
+            <input type="password" id="l-pass" name="password" autocomplete="current-password" required>
+            <div class="row"><input type="checkbox" id="l-rem" checked><label for="l-rem" style="margin:0;color:var(--ink)">Remember me on this device so grades update on their own</label></div>
+            <button class="btn" id="l-go">Sign in and get my grades</button>
+          </form>
+        </div>
+        <div id="signed-in" hidden>
+          <h2 style="font-size:24px">You're signed in</h2>
+          <p class="muted" id="acct-line" style="margin:8px 0 14px"></p>
+          <div class="acct"><button class="btn" id="a-refresh">Refresh grades now</button><button class="btn ghost" id="a-all">Load all grading periods</button><button class="danger" id="a-out">Sign out</button></div>
+        </div>
+        <div class="prog" id="prog"><div class="prow"><span class="small" id="prog-t">Starting…</span><b class="num" id="prog-p">0%</b></div><div class="track" role="progressbar" aria-label="Loading your grades" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prog-bar"><i id="prog-fill"></i></div><div class="small muted" style="margin-top:6px">Your grades show up about halfway through; assignments fill in after.</div></div>
+        <div class="msg" id="lmsg" role="status"></div>
       </div>
-      <div id="signed-in" hidden>
-        <h2 style="font-size:28px">You're signed in</h2>
-        <p class="muted" id="acct-line" style="margin:8px 0 14px"></p>
-        <div class="acct"><button class="btn" id="a-refresh">Refresh grades now</button><button class="btn ghost" id="a-all">Load all grading periods</button><button class="danger" id="a-out">Sign out</button></div>
+      <div class="card">
+        <h2>Preferences</h2>
+        <div class="srow"><div class="sl"><b>Theme</b><span>Follow your device, or pick one</span></div><div class="seg" id="theme" role="group" aria-label="Theme"></div></div>
+        <div class="srow"><div class="sl"><b>Hide grades</b><span>Blur numbers so people nearby can't read them</span></div><label class="sw"><input type="checkbox" id="pr-blur" role="switch"><span class="sr">Hide grades</span></label></div>
+        <div class="srow"><div class="sl"><b>Update on its own</b><span>While Gradeboard is open, refresh every 30 minutes (needs Remember me)</span></div><label class="sw"><input type="checkbox" id="pr-auto" role="switch"><span class="sr">Update on its own</span></label></div>
+        <div class="srow"><div class="sl"><b>Activity history</b><span>Grade changes Gradeboard noticed between refreshes</span></div><button class="danger" id="pr-clear">Clear</button></div>
       </div>
-      <div class="prog" id="prog"><div class="prow"><span class="small" id="prog-t">Starting…</span><b class="num" id="prog-p">0%</b></div><div class="track" role="progressbar" aria-label="Loading your grades" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prog-bar"><i id="prog-fill"></i></div><div class="small muted" style="margin-top:6px">Your grades show up about halfway through; assignments fill in after.</div></div>
-      <div class="msg" id="lmsg" role="status"></div>
     </div>
-    <div class="panel" style="margin-top:0">
-      <h3>How your login is handled</h3>
+    <div class="card">
+      <h2 style="margin-bottom:10px">How your login is handled</h2>
       <ul class="facts">
         <li>Your password is used only to sign in to Webdesk for you, the same way you would. The server never saves it.</li>
         <li>With "Remember me" on, an encrypted copy lives only on this device. Only this site's server can unlock it, and it keeps no copy of its own.</li>
-        <li>Your grades are saved only in this browser. Signing out erases them and the saved login.</li>
+        <li>Your grades, attendance and activity are saved only in this browser. Signing out erases them and the saved login.</li>
         <li>After 3 wrong passwords it stops trying for an hour, so your PISD account doesn't get locked.</li>
         <li>This is your PISD password, so only use it on a site you trust. Gradeboard isn't made by or connected to Skyward or Plano ISD.</li>
       </ul>
@@ -283,19 +343,73 @@ section[data-view].on{display:block}
 </section>
 
 </main>
+<footer class="note" style="margin-top:28px">Gradeboard isn't made by or connected to Skyward or Plano ISD. Your grades and planner live only in this browser on this device.</footer>
+</div>
+</div>
 
 <style>
-footer{border-top:1px solid var(--line);padding-block:20px 40px;color:var(--mute);font-size:14px}
-.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100% - 32px)}
+dialog#cdlg{border:0;padding:0;border-radius:24px;background:var(--bg);color:var(--ink);width:min(1120px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 32px);box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden}
+dialog#cdlg::backdrop{background:rgba(10,15,30,.5)}
+#cbody{padding:22px;overflow:auto;max-height:calc(100dvh - 32px)}
+.m-head{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:16px}
+.m-head h2{font-size:clamp(22px,3vw,30px)}
+.gchip{display:inline-block;vertical-align:middle;margin-left:6px;font:600 13px Inter,sans-serif;border:1px solid var(--line);border-radius:99px;padding:3px 10px;background:var(--card)}
+.m-act{margin-left:auto;display:flex;gap:8px;align-items:center}
+.m-act select{width:auto;min-width:150px}
+.xbtn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:18px;line-height:1}
+.m-grid{display:grid;grid-template-columns:minmax(260px,350px) minmax(0,1fr);gap:16px;align-items:start}
+.m-left{display:grid;gap:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.box h3{font-size:16px;font-family:Inter,sans-serif;font-weight:600}
+.gbx{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center}
+.gbx .L{font:700 46px/1 Outfit,sans-serif}
+.gbx .P{font:700 22px/1.1 Outfit,sans-serif}
+.gbx .proj{font:600 14px Inter,sans-serif}
+.ctab{width:100%;border-collapse:collapse;font-size:15px}
+.ctab th{font-size:13px;color:var(--mute);font-weight:600;text-align:right;padding:4px 6px}
+.ctab th:first-child,.ctab td:first-child{text-align:left}
+.ctab td{padding:8px 6px;border-top:1px solid var(--line);text-align:right}
+.ctab tr.tot td{font-weight:700}
+.hint{font-size:14px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.exrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:8px;align-items:center;margin-top:8px;font-size:15px}
+.semout{margin-top:10px;font-size:15px}
+.semout b{font:700 18px Outfit,sans-serif}
+.ahead2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.ahead2 h3{font-size:20px;font-family:Outfit,sans-serif;margin-right:auto}
+.ahead{display:flex;gap:6px 10px;align-items:baseline;padding:14px 4px 6px;flex-wrap:wrap;border-top:2px solid var(--line)}
+.ahead:first-child{border-top:0}
+.ahead b{font-weight:600}
+.ahead .muted{font-size:13px}
+.ahead .ap{margin-left:auto;font:700 17px Outfit,sans-serif}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 14px;align-items:center;padding:9px 4px;border-top:1px solid var(--line)}
+.arow .d{color:var(--mute);font-size:14px}
+.arow .s{font-weight:700;min-width:70px;text-align:right}
+.arow input{width:84px;min-height:38px;text-align:right}
+.mfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.mfoot .btn{flex:1;min-width:180px}
+.subform{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) minmax(0,.8fr) minmax(0,.8fr) auto;gap:8px;margin-top:12px;padding:12px;border-radius:14px;background:var(--soft)}
+.subform label{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
+.needbox{margin-top:12px;padding:12px;border-radius:14px;background:var(--soft)}
+.needbox .need{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.needbox label{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
+.needout{margin-top:10px;font-weight:600;font-size:16px}
+@media(max-width:860px){
+  dialog#cdlg{width:100%;height:100%;max-height:none;border-radius:0;margin:0}
+  #cbody{max-height:100%;height:100%;padding:16px;padding-top:max(16px,env(safe-area-inset-top,0px))}
+  .m-grid{grid-template-columns:minmax(0,1fr)}
+  .subform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .subform .wide{grid-column:1/-1}
+}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:calc(100% - 32px)}
 .toast[hidden]{display:none}
 .toast button{background:none;border:0;color:var(--acc);font-weight:700;min-height:40px}
 </style>
-<footer><div class="wrap">Gradeboard isn't made by or connected to Skyward or Plano ISD. Your grades and planner live only in this browser on this device.</div></footer>
+<dialog id="cdlg" aria-labelledby="c-title"><div id="cbody"></div></dialog>
 <div class="toast" id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-b" hidden>Undo</button></div>
 
 <script>
 (() => {
-const K = { data: 'gb.data.v1', plan: 'gb.plan.v1', gpa: 'gb.gpa.v1', ov: 'gb.gpaov.v1', tok: 'gb.tok.v1', user: 'gb.user.v1' };
+const K = { data: 'gb.data.v1', plan: 'gb.plan.v1', gpa: 'gb.gpa.v1', ov: 'gb.gpaov.v1', tok: 'gb.tok.v1', user: 'gb.user.v1', rank: 'gb.rank.v1', extra: 'gb.gpax.v1', act: 'gb.act.v1', pref: 'gb.pref.v1' };
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
@@ -305,6 +419,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = s => { const m = String(s == null ? '' : s).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
 const fmt = (v, d = 1) => v == null || isNaN(v) ? '–' : (Math.round(v * 10 ** d) / 10 ** d).toFixed(d).replace(/\.0+$/, '');
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const gcls = v => v == null ? '' : v >= 90 ? 'ga' : v >= 80 ? 'gb' : v >= 70 ? 'gc' : 'gf';
 const gvar = v => v == null ? 'var(--mute)' : v >= 90 ? 'var(--ga)' : v >= 80 ? 'var(--gb)' : v >= 70 ? 'var(--gc)' : 'var(--gf)';
 const LETTER = { 'A+': 98, A: 95, 'A-': 91, 'B+': 88, B: 85, 'B-': 81, 'C+': 78, C: 75, 'C-': 71, 'D+': 68, D: 65, F: 50 };
@@ -313,17 +428,31 @@ const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const fromYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const skyDate = s => {
   const m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
   if (!m) return null;
   let y = +m[3]; if (y < 100) y += 2000;
   return new Date(y, +m[1] - 1, +m[2]);
 };
+const looseDate = s => {
+  const m = String(s || '').match(/(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?/);
+  if (!m) return null;
+  let y = m[3] ? +m[3] : null;
+  if (y != null && y < 100) y += 2000;
+  if (y == null) { const t = today(); y = t.getFullYear(); if (+m[1] - 1 > t.getMonth() + 1) y--; }
+  return new Date(y, +m[1] - 1, +m[2]);
+};
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const short = d => d ? MON[d.getMonth()] + ' ' + d.getDate() : '';
+const mdy = d => d ? (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear() : '';
+const longDay = d => d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const ago = ms => { const m = Math.round((Date.now() - ms) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+const dayAgo = d => { const n = Math.round((today() - d) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + 'd ago'; };
 
-const KEEP = new Set(['AP', 'IB', 'US', 'II', 'III', 'IV', 'V', 'VI', 'PE', 'CTE', 'STEM', 'UIL', 'DC', 'GT', 'PAP', 'ADV', 'CS', 'ELA', 'ROTC', 'JROTC', 'AVID', 'ESL', 'SL', 'HL']);
+const KEEP = new Set(['AP', 'IB', 'US', 'II', 'III', 'IV', 'V', 'VI', 'PE', 'CTE', 'STEM', 'UIL', 'DC', 'GT', 'PAP', 'ADV', 'CS', 'ELA', 'ROTC', 'JROTC', 'AVID', 'ESL', 'SL', 'HL', 'H']);
 const pretty = s => String(s || '').toLowerCase().split(/(\s+|-|\/)/).map(w => KEEP.has(w.toUpperCase()) ? (w.toUpperCase() === 'ADV' ? 'Adv' : w.toUpperCase()) : w.charAt(0).toUpperCase() + w.slice(1)).join('');
 const teacher = s => {
   const t = String(s || '').trim();
@@ -332,7 +461,21 @@ const teacher = s => {
   return p.length === 2 ? pretty(p[1].trim() + ' ' + p[0].trim()) : pretty(t);
 };
 
+/* ---------- Plano ISD letters and grade points (board policy EIC (LOCAL), 5/5/2026) ---------- */
+const rnd = v => Math.floor(v + 0.5);
+const LBANDS = [[97, 'A+'], [93, 'A'], [90, 'A-'], [87, 'B+'], [83, 'B'], [80, 'B-'], [77, 'C+'], [73, 'C'], [70, 'C-']];
+const PBANDS = [[97, 4.0], [93, 3.8], [90, 3.6], [87, 3.4], [83, 3.2], [80, 3.0], [77, 2.8], [73, 2.6], [71, 2.4], [70, 2.0]];
+const letter = v => v == null || isNaN(v) ? '' : (LBANDS.find(b => rnd(v) >= b[0]) || [0, 'F'])[1];
+const art = l => /^[AF]/.test(l) ? 'an' : 'a';
+const LV = { ap: ['AP / IB / dual credit', 1], adv: ['Honors', 0.5], reg: ['Regular', 0] };
+const points = (v, lv) => { if (v == null || isNaN(v)) return null; const b = PBANDS.find(x => rnd(v) >= x[0]); return b ? b[1] + (LV[lv] ? LV[lv][1] : 0) : 0; };
+const levelGuess = n => /\b(AP|IB)\b|DUAL|\bDC\b/i.test(n) ? 'ap' : /\b(ADV|HON|HONORS|H|IH|GT|PAP|PRE-AP)\b/i.test(n) ? 'adv' : 'reg';
+const CORE = /\b(english|engl|ela|reading|writing|literature|rhetoric|algebra|alg|geometry|geom|precal\w*|pre-cal\w*|calculus|calc|statistics|stats|math\w*|quantitative|biology|bio|chemistry|chem|physics|environmental|enviro\w*|science|sci|anatomy|astronomy|earth|geology|history|hist|government|govt|economics|econ|geography|psychology|psych|sociology|civics)\b/i;
+const NOTCORE = /computer|comp sci|\bcs\b|health|advisory|study hall/i;
+
 /* ---------- grade math ---------- */
+const pctOf = a => a.p > 0 && a.e != null ? a.e / a.p * 100 : a.pct;
+const scoreText = a => a.p > 0 && a.e != null ? fmt(a.e) + ' / ' + fmt(a.p) : a.pct != null ? fmt(a.pct) + '%' : (a.g || '');
 function counted(a) {
   if (a.nc) return false;
   if (a.e != null && a.p > 0) return true;
@@ -361,8 +504,7 @@ function calc(asg, cats) {
   return p ? e / p * 100 : null;
 }
 function catStats(t) {
-  const out = [];
-  const names = [];
+  const out = [], names = [];
   (t.cats || []).forEach(c => names.includes(c.name) || names.push(c.name));
   (t.asg || []).forEach(a => names.includes(a.cat || '') || names.push(a.cat || ''));
   names.forEach(n => {
@@ -389,45 +531,60 @@ function running(t) {
 function makeDemo() {
   let s = 11;
   const r = () => (s = s * 16807 % 2147483647) / 2147483647;
-  const y = new Date().getMonth() >= 6 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  const now = today();
+  const y = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
   const defs = [
-    ['AP WORLD HISTORY', 'REYES, MARIA', '1', 90, ['DBQ', 'Unit Test', 'LEQ', 'Unit Test'], ['Reading Quiz', 'HTS Notes', 'Stimulus Practice']],
-    ['PRECALCULUS ADV', 'NGUYEN, DAVID', '2', 86, ['Unit Test', 'Quiz', 'Unit Test', 'Quiz'], ['Homework', 'Warm-up', 'Practice Set']],
-    ['ENGLISH II ADV', 'PATEL, ANITA', '3', 93, ['Essay', 'Socratic Seminar', 'Unit Test', 'Essay'], ['Journal', 'Vocab Quiz', 'Annotations']],
-    ['CHEMISTRY ADV', 'BROOKS, KEVIN', '4', 81, ['Lab Report', 'Unit Test', 'Lab Report', 'Unit Test'], ['Worksheet', 'Pre-lab', 'Quiz']],
-    ['SPANISH III', 'GARCIA, LUIS', '5', 95, ['Oral Exam', 'Unit Test', 'Project', 'Unit Test'], ['Vocab', 'Listening', 'Workbook']],
-    ['AP COMPUTER SCIENCE A', 'KIM, SARAH', '6', 97, ['Project', 'Unit Test', 'FRQ Practice', 'Unit Test'], ['Code Lab', 'Practice-It', 'Quiz']],
+    ['WORLD HISTORY AP', 'REYES, MARIA', '1', 88, ['DBQ', 'Unit Test', 'LEQ', 'Unit Test'], ['Reading Quiz', 'HTS Notes', 'Stimulus Practice']],
+    ['PRECALCULUS H', 'NGUYEN, DAVID', '2', 86, ['Unit Test', 'Quiz', 'Unit Test', 'Quiz'], ['Homework', 'Warm-up', 'Practice Set']],
+    ['ENGLISH 2 H', 'PATEL, ANITA', '3', 93, ['Essay', 'Socratic Seminar', 'Unit Test', 'Essay'], ['Journal', 'Vocab Quiz', 'Annotations']],
+    ['CHEMISTRY H', 'BROOKS, KEVIN', '4', 81, ['Lab Report', 'Unit Test', 'Lab Report', 'Unit Test'], ['Worksheet', 'Pre-lab', 'Quiz']],
+    ['SPANISH 3', 'GARCIA, LUIS', '5', 95, ['Oral Exam', 'Unit Test', 'Project', 'Unit Test'], ['Vocab', 'Listening', 'Workbook']],
+    ['COMPUTER SCIENCE A AP', 'KIM, SARAH', '6', 97, ['Project', 'Unit Test', 'FRQ Practice', 'Unit Test'], ['Code Lab', 'Practice-It', 'Quiz']],
     ['HEALTH', 'JONES, TARA', '7', 99, ['Presentation', 'Unit Test', 'Project', 'Final'], ['Classwork', 'Reflection', 'Quiz']]
   ];
-  const terms = [['TERM 1', 'Q1', new Date(y, 7, 13), new Date(y, 9, 9)], ['TERM 2', 'Q2', new Date(y, 9, 13), new Date(y, 11, 16)]];
-  const now = today();
+  const NW = [['NW1', new Date(y, 7, 13), new Date(y, 9, 9)], ['NW2', new Date(y, 9, 13), new Date(y, 11, 16)], ['NW3', new Date(y + 1, 0, 6), new Date(y + 1, 2, 6)], ['NW4', new Date(y + 1, 2, 16), new Date(y + 1, 4, 22)]]
+    .filter(x => x[1] <= now);
+  const ds = d => pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + d.getFullYear();
   const classes = defs.map(([name, tch, per, base, majors, minors], ci) => {
-    const ts = terms.map(([bucket, label, a, b], ti) => {
-      const end = ti === 1 && now < b && now > a ? now : b;
+    const ts = [];
+    NW.forEach(([label, a, b], ti) => {
+      const end = now < b ? now : b;
       const asg = [];
-      const span = end - a;
       const lvl = base + (ti ? (r() - .5) * 6 : 0);
       majors.forEach((n, i) => {
-        if (ti === 1 && i === 3) return;
-        const d = new Date(+a + span * (i + .8) / 4.2);
+        const d = new Date(+a + (b - a) * (i + .8) / 4.2);
+        if (d > end) return;
         const pct = Math.min(100, Math.round(lvl + (r() - .45) * 14));
-        asg.push({ d: pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + String(d.getFullYear()).slice(2), n: n + ' ' + (i + 1), cat: 'Major', g: String(pct), pct, e: pct, p: 100, miss: false, nc: false, abs: false });
+        asg.push({ d: ds(d), n: n + ' ' + (i + 1), cat: 'Major Grades', g: pct + '%', pct, e: pct, p: 100, miss: false, nc: false, abs: false });
       });
       for (let i = 0; i < 9; i++) {
-        const d = new Date(+a + span * (i + .5) / 9.3);
-        const miss = ci === 3 && ti === 1 && i === 6 || ci === 1 && ti === 1 && i === 8;
+        const d = new Date(+a + (b - a) * (i + .5) / 9.3);
+        if (d > end) continue;
+        const miss = ci === 3 && ti === NW.length - 1 && i === 5 || ci === 1 && ti === NW.length - 1 && i === 7;
         const p = [10, 20, 25][i % 3];
         const e = miss ? 0 : Math.min(p, Math.round(p * (lvl + 3 + (r() - .4) * 16) / 100));
-        asg.push({ d: pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + '/' + String(d.getFullYear()).slice(2), n: minors[i % 3] + ' ' + (Math.floor(i / 3) + 1), cat: 'Minor', g: String(Math.round(e / p * 100)), pct: Math.round(e / p * 1000) / 10, e, p, miss, nc: false, abs: false });
+        asg.push({ d: ds(d), n: minors[i % 3] + ' ' + (Math.floor(i / 3) + 1), cat: 'Minor Grades', g: Math.round(e / p * 100) + '%', pct: Math.round(e / p * 1000) / 10, e, p, miss, nc: false, abs: false });
       }
       asg.sort((x, z) => skyDate(z.d) - skyDate(x.d));
-      const cats = [{ name: 'Major', weight: 60 }, { name: 'Minor', weight: 40 }];
-      const pct = Math.round(calc(asg, cats) * 100) / 100;
-      return { bucket, label, letter: String(Math.round(pct)), pct, cats, asg };
+      const cats = [{ name: 'Major Grades', weight: 60 }, { name: 'Minor Grades', weight: 40 }];
+      const v = calc(asg, cats);
+      if (v == null) return;
+      const pct = Math.round(v * 100) / 100;
+      ts.push({ bucket: label, label, letter: String(Math.round(pct)), pct, cats, asg, start: ds(a), end: ds(b) });
     });
-    return { id: 'd' + ci, name, period: per, teacher: tch, terms: ts };
+    [['NW1', 'NW2', 'SE1', 'S1', new Date(y, 11, 18), new Date(y + 1, 0, 6)], ['NW3', 'NW4', 'SE2', 'S2', new Date(y + 1, 4, 27), new Date(y + 1, 5, 1)]].forEach(([p1, p2, ex, sm, exDay, postDay]) => {
+      if (now < exDay) return;
+      const a = ts.find(t => t.label === p1), b = ts.find(t => t.label === p2);
+      if (!a || !b) return;
+      const e = Math.min(100, Math.round(base + (r() - .55) * 18));
+      ts.push({ bucket: ex, label: ex, letter: String(e), pct: e, cats: [], asg: [] });
+      if (now >= postDay) { const sv = rnd(.4 * a.pct + .4 * b.pct + .2 * e); ts.push({ bucket: sm, label: sm, letter: String(sv), pct: sv, cats: [], asg: [] }); }
+    });
+    return { id: 'd' + ci, name, period: per, teacher: tch, missing: 0, terms: ts };
   });
-  return { v: 1, at: new Date(Date.now() - 36e5).toISOString(), demo: true, classes };
+  const ad = addDays(now, -12), td = addDays(now, -30);
+  const att = { heads: ['Date', 'Period', 'Class', 'Code', 'Description'], rows: defs.slice(0, 7).map(d => [DOW[ad.getDay()] + ' ' + ds(ad), d[2], d[0], 'PN', 'Parent Note - Ill']).concat([[DOW[td.getDay()] + ' ' + ds(td), '2', 'PRECALCULUS H', 'T', 'Tardy']]) };
+  return { v: 1, at: new Date(Date.now() - 36e5).toISOString(), demo: true, classes, att };
 }
 
 /* ---------- state ---------- */
@@ -438,8 +595,14 @@ let plan = ls.get(K.plan, []);
 if (!Array.isArray(plan)) plan = [];
 let gpaLv = ls.get(K.gpa, {});
 let gpaOv = ls.get(K.ov, {});
-const S = { tab: 'grades', cls: null, term: null, wi: {}, af: 'all', q: '', wiOn: false, edit: null, need: { t: 90, c: '', p: 100 } };
-const TABS = ['grades', 'assignments', 'planner', 'gpa', 'account'];
+let rankSet = ls.get(K.rank, {});
+let extra = ls.get(K.extra, []);
+if (!Array.isArray(extra)) extra = [];
+let actLog = ls.get(K.act, []);
+if (!Array.isArray(actLog)) actLog = [];
+let prefs = Object.assign({ theme: 'system', blur: false, auto: true }, ls.get(K.pref, {}));
+const S = { tab: 'home', cls: null, term: null, mterm: null, sem: null, wi: {}, af: 'all', q: '', wiOn: false, mAdd: false, mNeed: false, exam: {}, examT: 90, actN: 60, edit: null, need: { t: 90, c: '', p: 100 } };
+const TABS = ['home', 'grades', 'assignments', 'planner', 'gpa', 'attendance', 'activity', 'settings'];
 
 function allLabels() {
   const L = [];
@@ -461,27 +624,241 @@ function defaultTerm() {
   const ok = L.filter(l => !isAgg(l));
   return (ok.length ? ok : L).slice(-1)[0] || null;
 }
+const termByLabel = (c, l) => c.terms.find(t => t.label === l) || null;
 function termOf(c, label) {
-  const t = c.terms.find(x => x.label === (label || S.term));
+  const t = termByLabel(c, label || S.term);
   if (t) return t;
   const withG = c.terms.filter(x => official(x) != null && !isAgg(x.label));
   return withG.slice(-1)[0] || c.terms.slice(-1)[0] || null;
 }
 const COLORS = ['#1d4ed8', '#ff6b4a', '#0b8f69', '#9b51e0', '#e0a100', '#0aa1c2', '#d6336c', '#5c7cfa', '#2f9e44', '#f76707'];
 const colorOf = c => COLORS[data.classes.indexOf(c) % COLORS.length];
-const levelGuess = n => /\b(AP|IB)\b|DUAL|\bDC\b/i.test(n) ? 'ap' : /\b(ADV|HON|HONORS|H|IH|GT|PAP|PRE-AP)\b/i.test(n) ? 'adv' : 'reg';
-const LV = { ap: ['AP / IB / dual credit', 5], adv: ['Advanced (weighted)', 4.5], reg: ['Regular', 4] };
-const ptsFor = (v, max) => v == null ? null : v >= 90 ? max : v >= 80 ? max - 1 : v >= 70 ? max - 2 : 0;
+const rankOf = c => rankSet[c.id] != null ? !!rankSet[c.id] : CORE.test(c.name) && !NOTCORE.test(c.name);
+const levelOf = c => LV[gpaLv[c.id]] ? gpaLv[c.id] : levelGuess(c.name);
+const sorted = () => data.classes.slice().sort((a, b) => (num(a.period) ?? 99) - (num(b.period) ?? 99) || a.name.localeCompare(b.name));
+const missOf = c => { const t = termOf(c); return Math.max(c.missing || 0, (t && t.asg || []).filter(a => a.miss).length); };
 
-function gpa() {
-  let w = 0, u = 0, n = 0;
-  data.classes.forEach(c => {
-    const v = gpaOv[c.id] != null ? gpaOv[c.id] : official(termOf(c));
-    if (v == null) return;
-    const lv = gpaLv[c.id] || levelGuess(c.name);
-    w += ptsFor(v, LV[lv][1]); u += ptsFor(v, 4); n++;
+/* ---------- semesters (Plano: NW1 + NW2 + SE1 exam = S1) ---------- */
+const SEMS = [
+  { key: '1', name: 'Sem 1', parts: ['NW1', 'NW2'], exam: 'SE1', sem: 'S1' },
+  { key: '2', name: 'Sem 2', parts: ['NW3', 'NW4'], exam: 'SE2', sem: 'S2' }
+];
+const plano = () => allLabels().some(l => /^NW\d$/i.test(l));
+/* Skyward's posted semester grade wins. Until then: 40% each nine weeks, 20% the exam, over
+   whatever is in so far. over = { label: value } swaps in what-if values. */
+function semValue(c, s, over) {
+  const get = l => over && over[l] != null ? over[l] : official(termByLabel(c, l));
+  if (!over) { const posted = official(termByLabel(c, s.sem)); if (posted != null) return { v: posted, est: false }; }
+  const parts = [[get(s.parts[0]), 40], [get(s.parts[1]), 40], [get(s.exam), 20]].filter(x => x[0] != null);
+  if (!parts.some(x => x[1] === 40)) return null;
+  const W = parts.reduce((a, x) => a + x[1], 0);
+  return { v: parts.reduce((a, x) => a + x[0] * x[1], 0) / W, est: true, full: parts.length === 3 };
+}
+function curSem() {
+  if (!plano()) return null;
+  const has = s => data.classes.some(c => s.parts.concat(s.exam).some(l => official(termByLabel(c, l)) != null));
+  return has(SEMS[1]) ? SEMS[1] : SEMS[0];
+}
+function mainVal(c) {
+  const s = curSem();
+  if (s) return semValue(c, s);
+  const v = official(termOf(c));
+  return v == null ? null : { v, est: false };
+}
+function cols(which) {
+  if (!plano()) return allLabels().map(l => ({ kind: 'term', label: l, head: l }));
+  const out = [];
+  SEMS.filter(s => which === 'both' || which === s.key).forEach(s => {
+    s.parts.forEach(p => out.push({ kind: 'term', label: p, head: p }));
+    out.push({ kind: 'term', label: s.exam, head: 'Exam' });
+    out.push({ kind: 'sem', sem: s, head: s.name });
   });
-  return n ? { w: w / n, u: u / n } : { w: null, u: null };
+  if (which === 'both') out.push({ kind: 'fin', head: 'Final' });
+  return out;
+}
+function cellVal(c, col) {
+  if (col.kind === 'sem') return semValue(c, col.sem);
+  if (col.kind === 'fin') {
+    const v = official(termByLabel(c, 'FIN'));
+    if (v != null) return { v, est: false };
+    const a = semValue(c, SEMS[0]), b = semValue(c, SEMS[1]);
+    return a && b ? { v: (a.v + b.v) / 2, est: true } : null;
+  }
+  const v = official(termByLabel(c, col.label));
+  return v == null ? null : { v, est: false };
+}
+
+/* ---------- GPA ---------- */
+function gpaRows() {
+  const rows = [];
+  const cs = curSem();
+  data.classes.forEach(c => {
+    const lv = levelOf(c), rk = rankOf(c);
+    if (cs) SEMS.forEach(s => {
+      const k = c.id + '|' + s.key;
+      const sv = semValue(c, s);
+      let v = sv ? sv.v : null, ov = false;
+      if (gpaOv[k] != null) { v = gpaOv[k]; ov = true; }
+      else if (s === cs && gpaOv[c.id] != null) { v = gpaOv[c.id]; ov = true; }
+      if (v == null) return;
+      rows.push({ c, k, name: pretty(c.name), sem: s.name, v, est: !ov && sv && sv.est, ov, lv, rk });
+    });
+    else {
+      const t = termOf(c), sv = official(t);
+      const v = gpaOv[c.id] != null ? gpaOv[c.id] : sv;
+      if (v != null) rows.push({ c, k: c.id, name: pretty(c.name), sem: t ? t.label : '', v, est: false, ov: gpaOv[c.id] != null, lv, rk });
+    }
+  });
+  extra.forEach(x => { const v = num(x.g); if (v != null) rows.push({ x, k: 'x:' + x.id, name: x.name || 'Class', sem: 'Added', v, lv: x.lv || 'reg', rk: !!x.rk }); });
+  return rows;
+}
+function gpa() {
+  const rows = gpaRows();
+  const avg = (rs, f) => rs.length ? rs.reduce((a, r) => a + f(r), 0) / rs.length : null;
+  return { rows, w: avg(rows, r => points(r.v, r.lv)), u: avg(rows, r => points(r.v, 'reg')), r: avg(rows.filter(r => r.rk), r => points(r.v, r.lv)) };
+}
+const g2 = v => v == null ? '–' : v.toFixed(2);
+
+/* ---------- activity: grade changes ---------- */
+const ckey = c => (c.name || '') + '|' + (c.period || '');
+const akey = (c, tl, a) => ckey(c) + '|' + tl + '|' + a.n + '|' + a.d;
+function derivedEvents() {
+  const ev = [];
+  data.classes.forEach(c => c.terms.forEach(t => {
+    const list = (t.asg || []).map(a => ({ a, d: skyDate(a.d) })).filter(x => x.d).sort((x, y) => x.d - y.d);
+    const done = [];
+    let prev = null;
+    list.forEach(({ a, d }) => {
+      const ok = counted(a);
+      if (!ok && !a.miss) return;
+      let delta = null, after = prev;
+      if (ok) { done.push(a); after = calc(done, t.cats); if (prev != null && after != null) delta = after - prev; prev = after; }
+      ev.push({ k: akey(c, t.label, a), at: +d, timed: false, cls: pretty(c.name), cid: c.id, title: ok ? fmt(pctOf(a)) + ' on ' + a.n : 'Missing: ' + a.n, sub: [t.label, a.cat, ok ? scoreText(a) : ''].filter(Boolean).join(' · '), delta, after });
+    });
+  }));
+  return ev;
+}
+function events() {
+  const der = derivedEvents();
+  const byKey = new Map(der.map(e => [e.k, e]));
+  const logged = new Set();
+  const out = [];
+  actLog.forEach(e => {
+    const c = data.classes.find(x => ckey(x) === e.ck);
+    const base = { at: e.at, timed: true, cls: pretty(e.cls), cid: c ? c.id : null };
+    if (e.type === 'grade') out.push(Object.assign(base, { title: e.from == null ? e.term + ' grade posted: ' + fmt(e.to, 2) : e.term + ' grade ' + fmt(e.from, 2) + ' → ' + fmt(e.to, 2), sub: '', delta: e.from == null ? null : e.to - e.from, after: e.to }));
+    else {
+      logged.add(e.k);
+      const d = byKey.get(e.k);
+      out.push(Object.assign(base, { title: e.type === 'new' ? fmt(e.toPct) + ' on ' + e.n : e.n + ' re-scored ' + e.from + ' → ' + e.to, sub: [e.term, e.cat, e.type === 'new' ? e.to : ''].filter(Boolean).join(' · '), delta: e.type === 'new' && d ? d.delta : null, after: d ? d.after : null }));
+    }
+  });
+  der.forEach(e => { if (!logged.has(e.k)) out.push(e); });
+  return out.sort((a, b) => b.at - a.at);
+}
+/* What changed between the grades before a refresh and after it. Only final results are
+   compared (partial ones have no assignments), and a term's grade only when both sides have
+   the same level of detail, so a rounded grid grade never looks like a change. */
+function diffData(prev, next) {
+  if (!prev || prev.demo || !next || !Array.isArray(prev.classes)) return [];
+  const at = Date.now(), out = [];
+  const pc = new Map(prev.classes.map(c => [ckey(c), c]));
+  next.classes.forEach(c => {
+    const o = pc.get(ckey(c));
+    if (!o) return;
+    const base = { at, ck: ckey(c), cls: c.name };
+    c.terms.forEach(t => {
+      const ot = (o.terms || []).find(x => x.label === t.label);
+      if (!ot) { if (official(t) != null) out.push(Object.assign({ type: 'grade', term: t.label, from: null, to: official(t) }, base)); return; }
+      const na = t.asg || [], oa = ot.asg || [];
+      if (na.length && oa.length) {
+        const om = new Map(oa.map(a => [a.n + '|' + a.d, a]));
+        na.forEach(a => {
+          if (!counted(a)) return;
+          const b = om.get(a.n + '|' + a.d);
+          const nv = pctOf(a), ov = b && counted(b) ? pctOf(b) : null;
+          if (ov == null) out.push(Object.assign({ type: 'new', k: akey(c, t.label, a), term: t.label, n: a.n, cat: a.cat, to: scoreText(a), toPct: nv }, base));
+          else if (Math.abs(nv - ov) > 0.001) out.push(Object.assign({ type: 'rescore', k: akey(c, t.label, a), term: t.label, n: a.n, cat: a.cat, from: scoreText(b), to: scoreText(a) }, base));
+        });
+      }
+      const f = official(ot), to = official(t);
+      if (f != null && to != null && Math.abs(to - f) >= 0.01 && !!na.length === !!oa.length) out.push(Object.assign({ type: 'grade', term: t.label, from: f, to }, base));
+    });
+  });
+  return out;
+}
+function evHtml(e) {
+  const d = e.delta != null && Math.abs(e.delta) >= 0.05 ? '<span class="delta ' + (e.delta > 0 ? 'up' : 'down') + '">' + (e.delta > 0 ? '+' : '−') + esc(fmt(Math.abs(e.delta), 1)) + '</span>' : '';
+  return '<div class="ev"><div><div class="evc">' + (e.cid ? '<button class="rowbtn" data-cls="' + esc(e.cid) + '">' + esc(e.cls) + '</button>' : esc(e.cls)) + '</div><div class="evt">' + esc(e.title) + '</div>' +
+    '<div class="evs">' + esc([e.sub, e.timed ? clock(new Date(e.at)) : 'due ' + short(new Date(e.at))].filter(Boolean).join(' · ')) + '</div></div>' +
+    '<div class="evr">' + d + (e.after != null ? '<span class="small muted">' + esc(fmt(e.after, 1)) + '%</span>' : '') + '</div></div>';
+}
+
+/* ---------- attendance ---------- */
+const DAYISH = /\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/;
+function attInfo() {
+  const A = data.att;
+  if (!A || !Array.isArray(A.rows)) return null;
+  const H = (A.heads || []).map(h => String(h || ''));
+  const at = re => H.findIndex(h => re.test(h));
+  const rows = A.rows.map(r => (Array.isArray(r) ? r : []).map(x => String(x == null ? '' : x)));
+  let di = at(/date|day/i);
+  if (di < 0 && rows.length) di = rows[0].findIndex(x => DAYISH.test(x));
+  const pi = at(/period|^per\b|hour/i), ci = at(/class|course|section/i), ki = at(/code|attendance|type|status/i);
+  let xi = at(/desc|reason|comment|note|excuse/i);
+  if (xi === ki) xi = -1;
+  const ent = rows.map(r => {
+    const e = { date: di >= 0 ? r[di] : '', period: pi >= 0 ? r[pi] : '', cls: ci >= 0 ? r[ci] : '', code: ki >= 0 ? r[ki] : '', desc: xi >= 0 ? r[xi] : '' };
+    if (!e.code && !e.desc) e.desc = r.filter((x, i) => i !== di && i !== pi && i !== ci).join(' · ');
+    e.d = looseDate(e.date);
+    e.tardy = /tard/i.test(e.code + ' ' + e.desc) || /^T$/i.test(e.code.trim());
+    if (!e.cls && e.period) { const c = data.classes.find(x => String(x.period) === String(num(e.period))); if (c) e.cls = c.name; }
+    return e;
+  }).sort((a, b) => (b.d || 0) - (a.d || 0));
+  const days = new Map();
+  ent.forEach(e => { const k = e.d ? ymd(e.d) : e.date; const v = days.get(k) || { abs: false }; if (!e.tardy) v.abs = true; days.set(k, v); });
+  const by = new Map();
+  ent.forEach(e => { const k = e.cls || (e.period ? 'Period ' + e.period : 'Other'); const v = by.get(k) || { name: k, period: e.period, abs: 0, tardy: 0 }; e.tardy ? v.tardy++ : v.abs++; by.set(k, v); });
+  return { err: !!A.err, ent, days: days.size, absDays: [...days.values()].filter(v => v.abs).length, tardies: ent.filter(e => e.tardy).length, by: [...by.values()].sort((a, b) => (num(a.period) ?? 99) - (num(b.period) ?? 99)) };
+}
+function latestAtt(a) {
+  if (!a || !a.ent.length) return '';
+  const f = a.ent[0], same = a.ent.filter(e => e.date === f.date);
+  return 'Latest: ' + (f.d ? longDay(f.d) : f.date) + ' · ' + same.map(e => (e.period ? 'P' + num(e.period) + ' ' : '') + (e.code || e.desc)).join(', ');
+}
+
+/* ---------- charts ---------- */
+function lineChart(pts, o = {}) {
+  if (pts.length < 2) return '<p class="muted small">' + esc(o.empty || 'Not enough graded work yet to draw a trend.') + '</p>';
+  const W = o.w || 320, H = o.h || 150, axis = o.axis !== false;
+  const L = axis ? 28 : 4, R = 8, T = 8, B = axis ? 22 : 6;
+  const vs = pts.map(p => p.v);
+  const hi = Math.max(100, Math.ceil(Math.max(...vs) / 5) * 5);
+  const lo = Math.max(0, Math.min(80, Math.floor((Math.min(...vs) - 2) / 5) * 5));
+  const step = hi - lo > 40 ? 20 : hi - lo > 20 ? 10 : 5;
+  const x0 = +pts[0].d, x1 = +pts[pts.length - 1].d;
+  const X = d => L + (+d - x0) / ((x1 - x0) || 1) * (W - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  let g = '';
+  for (let v = lo; v <= hi; v += step) g += '<line class="gl" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>' + (axis ? '<text x="' + (L - 6) + '" y="' + (Y(v) + 3.5).toFixed(1) + '" text-anchor="end">' + v + '</text>' : '');
+  if (axis) {
+    const n = Math.min(5, pts.length);
+    for (let i = 0; i < n; i++) { const p = pts[Math.round(i * (pts.length - 1) / Math.max(1, n - 1))]; g += '<text x="' + X(p.d).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') + '">' + (p.d.getMonth() + 1) + '/' + p.d.getDate() + '</text>'; }
+  }
+  const last = pts[pts.length - 1], col = o.color || gvar(last.v);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
+  const area = line + ' L' + X(last.d).toFixed(1) + ' ' + (H - B) + ' L' + X(pts[0].d).toFixed(1) + ' ' + (H - B) + ' Z';
+  const dots = pts.length <= 45 ? pts.map(p => '<circle cx="' + X(p.d).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (axis ? 2.8 : 2) + '" style="fill:var(--card);stroke:' + col + ';stroke-width:1.6"/>').join('') : '';
+  return '<svg class="lc" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label || 'Grade over time') + '">' + g +
+    '<path d="' + area + '" style="fill:' + col + ';opacity:.1"/><path d="' + line + '" style="fill:none;stroke:' + col + ';stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>' + dots + '</svg>';
+}
+function overallTrend() {
+  const series = data.classes.map(c => { const t = termByLabel(c, S.term); return t ? running(t) : []; }).filter(s => s.length);
+  if (!series.length) return [];
+  const dates = [...new Set(series.flatMap(s => s.map(p => +p.d)))].sort((a, b) => a - b);
+  return dates.map(d => {
+    const vals = series.map(s => { let v = null; for (const p of s) { if (+p.d <= d) v = p.v; else break; } return v; }).filter(v => v != null);
+    return { d: new Date(d), v: mean(vals) };
+  });
 }
 
 /* ---------- toast ---------- */
@@ -496,66 +873,109 @@ function toast(msg, undo) {
 }
 $('#toast-b').addEventListener('click', () => { if (undoFn) undoFn(); $('#toast').hidden = true; });
 
-/* ---------- header ---------- */
-function renderHeader() {
-  const at = data.at ? new Date(data.at) : null;
-  $('#upd').textContent = at ? 'Updated ' + short(at) + ', ' + at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-  $('#demo').hidden = !demo;
-  const vals = data.classes.map(c => official(termOf(c))).filter(v => v != null);
-  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-  $('#avg').innerHTML = esc(fmt(avg)) + (avg != null ? '<small>%</small>' : '');
-  $('#avg-label').textContent = 'Average across ' + vals.length + ' classes' + (S.term ? ' · ' + S.term : '');
-  const g = gpa();
-  $('#st-gpa').textContent = g.w == null ? '–' : g.w.toFixed(2);
-  const miss = data.classes.reduce((n, c) => { const t = termOf(c); return n + Math.max(c.missing || 0, (t && t.asg || []).filter(a => a.miss).length); }, 0);
-  $('#st-miss').textContent = miss;
-  const t0 = today(), wk = new Date(+t0 + 7 * 864e5);
-  const due = plan.filter(p => !p.done && fromYmd(p.due) >= t0 && fromYmd(p.due) <= wk).length;
-  $('#st-due').textContent = due;
-  $('#b-miss').hidden = !miss; $('#b-miss').textContent = miss;
-  const open = plan.filter(p => !p.done && fromYmd(p.due) <= wk).length;
-  $('#b-plan').hidden = !open; $('#b-plan').textContent = open;
-  $('#terms').innerHTML = allLabels().map(l => '<button class="chip" data-term="' + esc(l) + '" aria-pressed="' + (l === S.term) + '">' + esc(l) + '</button>').join('');
+/* ---------- shared bits ---------- */
+function gradeTable(which, big) {
+  const C = cols(which);
+  const head = '<tr><th class="pc"><span class="sr">Period</span></th><th class="cl">Class</th>' + C.map(k => '<th>' + esc(k.head) + '</th>').join('') + '</tr>';
+  const body = sorted().map(c => {
+    const m = missOf(c);
+    const cells = C.map(k => {
+      const r = cellVal(c, k);
+      if (!r) return '<td class="nil">–</td>';
+      const strong = k.kind !== 'term';
+      const txt = big ? String(rnd(r.v)) : fmt(r.v, 1) + '%';
+      return '<td class="' + gcls(r.v) + (r.est ? ' est' : '') + (strong && !big ? ' semv' : '') + '"' + (r.est ? ' title="Estimate until Skyward posts it"' : '') + '>' + esc(txt) + (strong ? '<span class="lt">' + esc(letter(r.v)) + '</span>' : '') + '</td>';
+    }).join('');
+    return '<tr class="row" data-cls="' + esc(c.id) + '"><td class="pc"><span class="per">' + esc(c.period || '·') + '</span></td><td class="cn"><button class="rowbtn" data-cls="' + esc(c.id) + '">' + esc(pretty(c.name)) + '</button>' + (m ? '<span class="mtag">' + m + ' missing</span>' : '') + '</td>' + cells + '</tr>';
+  }).join('');
+  return '<table class="gt' + (big ? ' big' : '') + '"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
 }
-$('#terms').addEventListener('click', e => {
-  const b = e.target.closest('[data-term]');
-  if (!b) return;
-  S.term = b.dataset.term;
-  render();
-});
+function firstName() {
+  const u = ls.get(K.user, '');
+  const f = String(u || '').split(/[._\s]/)[0];
+  return f ? f.charAt(0).toUpperCase() + f.slice(1).toLowerCase() : '';
+}
+function daysLeft() {
+  let end = null;
+  data.classes.forEach(c => { const t = termByLabel(c, S.term); if (!end && t && t.end) end = skyDate(t.end); });
+  if (!end) return null;
+  let n = 0;
+  for (let d = today(); d <= end; d = addDays(d, 1)) { const w = d.getDay(); if (w > 0 && w < 6) n++; }
+  return n;
+}
+function weekStats() {
+  const t0 = today(), from = addDays(t0, -6), list = [];
+  data.classes.forEach(c => { const t = termOf(c); (t && t.asg || []).forEach(a => { const d = skyDate(a.d); if (d && d >= from && d <= t0 && counted(a)) list.push(pctOf(a)); }); });
+  return { n: list.length, avg: mean(list) };
+}
+const AUTO_MS = 30 * 6e4;
+let token = ls.get(K.tok, null);
+let busy = false, lastTry = 0;
+const age = () => !demo && data.at ? Date.now() - new Date(data.at) : Infinity;
+function syncLine() {
+  const s = curSem();
+  if (demo) return '<span>Sample grades</span><span>·</span><button class="linkbtn" data-go="settings">Sign in to see yours</button>';
+  const bits = [];
+  if (s) bits.push('<span>' + esc(s.name) + '</span>');
+  if (data.at) bits.push('<span>updated ' + esc(ago(+new Date(data.at))) + '</span>');
+  if (busy) bits.push('<span>updating now…</span>');
+  else if (token && prefs.auto) bits.push('<span>next update in ' + Math.max(1, Math.round((Math.max(+new Date(data.at || 0), lastTry) + AUTO_MS - Date.now()) / 6e4)) + 'm</span>');
+  if (!busy) bits.push(token ? '<button class="linkbtn" id="h-refresh">refresh</button>' : '<button class="linkbtn" data-go="settings">sign in to refresh</button>');
+  return bits.join('<span>·</span>');
+}
+
+/* ---------- home ---------- */
+function renderHome() {
+  const fn = firstName();
+  const vals = data.classes.map(c => ({ c, sv: mainVal(c) })).filter(x => x.sv);
+  const all = mean(vals.map(x => x.sv.v));
+  const rk = vals.filter(x => rankOf(x.c));
+  const ranked = mean(rk.map(x => x.sv.v));
+  const low = vals.reduce((a, x) => !a || x.sv.v < a.sv.v ? x : a, null);
+  const s = curSem();
+  const big = ranked != null ? ranked : all;
+  const wk = weekStats(), dl = daysLeft();
+  const miss = data.classes.reduce((n, c) => n + missOf(c), 0);
+  const tr = overallTrend();
+  const g = gpa(), at = attInfo();
+  const L = letter(all);
+  let ins = all != null ? 'You have ' + art(L) + ' ' + L + ' average of ' + fmt(all, 1) + (s ? ' this semester' : '') : 'No grades yet.';
+  if (low && vals.length > 1) ins += ', and your lowest grade is ' + pretty(low.c.name) + ' at ' + fmt(low.sv.v, 1);
+  ins += '.';
+  if (miss) ins += ' You have ' + miss + ' missing assignment' + (miss === 1 ? '' : 's') + '.';
+  const ev = events().slice(0, 5);
+  $('#v-home').innerHTML =
+    '<div class="phead"><div><h1>' + esc(demo ? 'Welcome to Gradeboard' : fn ? 'Welcome back, ' + fn : 'Welcome back') + '</h1><div class="syncline">' + syncLine() + '</div></div></div>' +
+    '<div class="dash">' +
+    '<section class="card hero"><div>' +
+      '<div class="h-top"><div class="h-big ' + gcls(big) + '">' + esc(fmt(big, 1)) + (big != null ? '%' : '') + '</div><div><div class="h-lab">' + esc((ranked != null ? 'Ranked classes' : 'All classes') + (s ? ' · ' + s.name : '')) + '</div>' + (ranked != null ? '<div class="muted small">All classes ' + esc(fmt(all, 1)) + '%</div>' : '') + '</div></div>' +
+      '<div class="stats"><div><b class="' + gcls(wk.avg) + '">' + esc(wk.avg == null ? '–' : fmt(wk.avg, 1) + '%') + '</b><span>This week</span></div><div><b>' + wk.n + '</b><span>Graded this week</span></div><div><b>' + (dl == null ? '–' : dl) + '</b><span>School days left' + (S.term ? ' in ' + esc(S.term) : '') + '</span></div><div><b class="' + (miss ? 'gf' : '') + '">' + miss + '</b><span>Missing</span></div></div>' +
+      '<p class="insight"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill:var(--acc)"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg><span>' + esc(ins) + '</span></p>' +
+    '</div><div class="h-right"><div class="trend-h"><span>Trend' + (S.term ? ' · ' + esc(S.term) : '') + '</span><b class="' + gcls(tr.length ? tr[tr.length - 1].v : null) + '">' + (tr.length ? esc(fmt(tr[tr.length - 1].v, 1)) + '%' : '') + '</b></div>' + lineChart(tr, { label: 'Average grade over time', empty: 'A trend shows up once assignments are graded.' }) + '</div></section>' +
+    '<section class="card"><div class="chead"><h2>' + esc(s ? s.name + ' grades' : 'Grades') + '</h2><a class="more" href="#grades">Every grading period →</a></div><div class="scroll">' + (data.classes.length ? gradeTable(s ? s.key : 'all', false) : '<div class="empty">No classes yet.</div>') + '</div></section>' +
+    '<div class="side-col">' +
+      '<section class="card"><div class="chead"><h2>GPA</h2><a class="more" href="#gpa">Details</a></div><div class="trio"><div><b>' + g2(g.r) + '</b><span>Ranked</span></div><div><b>' + g2(g.w) + '</b><span>Weighted</span></div><div><b>' + g2(g.u) + '</b><span>Unweighted</span></div></div></section>' +
+      '<section class="card"><div class="chead"><h2>Attendance</h2><a class="more" href="#attendance">Details</a></div>' + (at && at.ent.length ? '<div class="trio"><div><b>' + at.absDays + '</b><span>Days absent</span></div><div><b>' + at.tardies + '</b><span>Tardies</span></div><div><b>' + at.days + '</b><span>Days listed</span></div></div><p class="latest">' + esc(latestAtt(at)) + '</p>' : '<p class="muted small" style="margin:0">' + (at && !at.err ? 'No absences or tardies listed in Skyward.' : at && at.err ? 'Couldn’t read attendance from Skyward last time.' : 'Shows up after your next refresh.') + '</p>') + '</section>' +
+      '<section class="card"><div class="chead"><h2>Recent activity</h2><a class="more" href="#activity">All</a></div>' + (ev.length ? ev.map(evHtml).join('') : '<p class="muted small" style="margin:0">Grades show up here as they come in.</p>') + '</section>' +
+      '<section class="card"><div class="chead"><h2>Coming up</h2><a class="more" href="#planner">Planner</a></div><div id="soon"></div></section>' +
+    '</div></div>';
+  const up = plan.filter(p => !p.done).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4);
+  $('#soon').innerHTML = up.length ? up.map(taskHtml).join('') : '<p class="muted small" style="margin:0">Nothing planned. Add homework and tests in the planner.</p>';
+}
 
 /* ---------- grades ---------- */
-function spark(t, color) {
-  const p = running(t);
-  if (p.length < 2) return '<svg class="spark" viewBox="0 0 100 40" aria-hidden="true"></svg>';
-  const vs = p.map(x => x.v), lo = Math.min(...vs, 85) - 2, hi = Math.max(...vs, 100);
-  const d = p.map((x, i) => (i ? 'L' : 'M') + (i / (p.length - 1) * 100).toFixed(2) + ' ' + (38 - (x.v - lo) / (hi - lo || 1) * 36).toFixed(2)).join(' ');
-  return '<svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" stroke="' + color + '"/></svg>';
-}
 function renderGrades() {
-  if (!data.classes.length) { $('#cards').innerHTML = '<div class="empty">No classes yet. Go to Connect Skyward to bring yours in.</div>'; return; }
-  $('#cards').innerHTML = data.classes.map(c => {
-    const t = termOf(c), v = official(t);
-    const miss = Math.max(c.missing || 0, (t && t.asg || []).filter(a => a.miss).length);
-    const others = c.terms.filter(x => x !== t && official(x) != null).map(x => '<span>' + esc(x.label) + ' ' + esc(fmt(official(x), 0)) + '</span>').join('');
-    return '<button class="card" data-cls="' + esc(c.id) + '"><div class="row1"><h3>' + esc(pretty(c.name)) + '</h3><span class="g ' + gcls(v) + '">' + esc(fmt(v)) + '</span></div>' +
-      '<div class="who">' + esc([teacher(c.teacher), c.period ? 'Period ' + c.period : ''].filter(Boolean).join(' · ')) + '</div>' +
-      (t ? spark(t, gvar(v)) : '') +
-      '<div class="tchips">' + (miss ? '<span class="m">' + miss + ' missing</span>' : '') + others + '</div></button>';
-  }).join('');
-  const t0 = today();
-  const up = plan.filter(p => !p.done).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4);
-  $('#soon').innerHTML = up.length ? up.map(taskHtml).join('') : '<div class="empty">Nothing planned. Add homework and tests in the Planner tab.</div>';
+  const p = plano();
+  if (!S.sem) S.sem = curSem() ? curSem().key : '1';
+  $('#semseg').hidden = !p;
+  $('#semseg').innerHTML = p ? [['1', 'Sem 1'], ['2', 'Sem 2'], ['both', 'Both']].map(([k, l]) => '<button class="chip" data-sem="' + k + '" aria-pressed="' + (S.sem === k) + '">' + l + '</button>').join('') : '';
+  $('#gtable').innerHTML = data.classes.length ? gradeTable(p ? S.sem : 'all', true) : '<div class="empty">No classes yet. Sign in under Settings to bring yours in.</div>';
+  $('#gnote').textContent = p ? 'Tap a class for assignments, what-if scores and the exam calculator. Italic semester grades are estimates (40% each nine weeks, 20% the exam) until Skyward posts them.' : 'Tap a class for assignments and what-if scores.';
 }
-$('#cards').addEventListener('click', e => {
-  const b = e.target.closest('[data-cls]');
-  if (!b) return;
-  S.cls = b.dataset.cls; S.wiOn = false;
-  render();
-  scrollTo(0, 0);
-});
+$('#semseg').addEventListener('click', e => { const b = e.target.closest('[data-sem]'); if (b) { S.sem = b.dataset.sem; renderGrades(); snap(); } });
 
 /* ---------- class detail ---------- */
+const dlg = $('#cdlg');
 const wkey = (c, t) => c.id + '|' + t.bucket;
 function modded(c, t) {
   const w = S.wi[wkey(c, t)];
@@ -567,96 +987,132 @@ function modded(c, t) {
   });
   return base.concat(w.add.map(x => ({ n: x.n, cat: x.cat, e: +x.e, p: +x.p, d: '', pct: null, fake: true })));
 }
-function projected(c, t, extra) {
+function projected(c, t, extraAsg) {
   const off = official(t);
   const a = calc(t.asg || [], t.cats);
-  const list = modded(c, t).concat(extra || []);
-  const b = calc(list, t.cats);
+  const b = calc(modded(c, t).concat(extraAsg || []), t.cats);
   if (b == null) return off;
   if (a != null && off != null) return off + (b - a);
   return b;
-}
-function chartHtml(t) {
-  const p = running(t);
-  if (p.length < 2) return '<p class="muted">Not enough graded work yet to draw a trend.</p>';
-  const lo = Math.max(0, Math.floor(Math.min(...p.map(x => x.v), 80) / 10) * 10), hi = 100;
-  const x0 = +p[0].d, x1 = +p[p.length - 1].d || x0 + 1;
-  const X = d => (+d - x0) / (x1 - x0 || 1) * 100, Y = v => 100 - (v - lo) / (hi - lo) * 100;
-  const lines = [];
-  for (let g = lo; g <= hi; g += 10) lines.push('<line x1="0" x2="100" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="var(--line)" vector-effect="non-scaling-stroke"/>');
-  const labels = [];
-  for (let g = lo; g <= hi; g += 10) labels.push('<span class="yl" style="top:' + Y(g) + '%">' + g + '</span>');
-  const d = p.map((q, i) => (i ? 'L' : 'M') + X(q.d).toFixed(2) + ' ' + Y(q.v).toFixed(2)).join(' ');
-  const last = p[p.length - 1];
-  return '<div class="chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Grade over time">' + lines.join('') +
-    '<path d="' + d + '" fill="none" stroke="' + gvar(last.v) + '" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>' + labels.join('') + '</div>' +
-    '<div class="small muted" style="display:flex;justify-content:space-between;padding-left:30px"><span>' + short(p[0].d) + '</span><span>' + short(last.d) + '</span></div>';
 }
 function needCalc(c, t) {
   const tgt = +S.need.t, pp = +S.need.p;
   if (!(pp > 0) || isNaN(tgt)) return '';
   const at = x => projected(c, t, [{ n: 'next', cat: S.need.c, e: x, p: pp }]);
   if (at(0) == null) return '';
-  if (at(0) >= tgt) return 'You\u2019ll stay at ' + fmt(tgt) + ' or above even with a 0. Nice.';
-  if (at(pp) < tgt) {
-    if (at(pp * 3) < tgt) return 'Even a perfect score won\u2019t get you to ' + fmt(tgt) + ' this term.';
-  }
+  if (at(0) >= tgt) return 'You’ll stay at ' + fmt(tgt) + ' or above even with a 0. Nice.';
+  if (at(pp * 3) < tgt) return 'Even a perfect score won’t get you to ' + fmt(tgt) + ' this grading period.';
   let lo = 0, hi = pp * 3;
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (at(m) >= tgt) hi = m; else lo = m; }
   const need = hi / pp * 100;
-  return need > 100 ? 'You\u2019d need ' + fmt(need) + '% on it, which means extra credit.' : 'You need at least ' + fmt(hi) + ' / ' + fmt(pp) + ' (' + fmt(need) + '%) to hit ' + fmt(tgt) + '.';
+  return need > 100 ? 'You’d need ' + fmt(need) + '% on it, which means extra credit.' : 'You need at least ' + fmt(need) + '% on it (' + fmt(hi) + ' / ' + fmt(pp) + ').';
 }
+function mTerm(c) { return termByLabel(c, S.mterm) || termOf(c); }
+function semOfTerm(t) { return plano() && t ? SEMS.find(s => s.parts.includes(t.label) || s.exam === t.label || s.sem === t.label) || null : null; }
+function semBox(c, t, proj) {
+  const s = semOfTerm(t);
+  if (!s) return null;
+  const ek = c.id + '|' + s.key;
+  const exam = S.exam[ek] != null ? S.exam[ek] : official(termByLabel(c, s.exam));
+  const over = {};
+  if (exam !== '' && exam != null && !isNaN(+exam)) over[s.exam] = +exam;
+  if (proj != null && s.parts.includes(t.label)) over[t.label] = proj;
+  const sv = semValue(c, s, Object.keys(over).length ? over : null);
+  const a = over[s.parts[0]] ?? official(termByLabel(c, s.parts[0])), b = over[s.parts[1]] ?? official(termByLabel(c, s.parts[1]));
+  let need = '';
+  const T = +S.examT;
+  if (a != null && b != null && T > 0) {
+    const e = Math.ceil((100 * (T - 0.5) - 40 * a - 40 * b) / 20);
+    need = e <= 0 ? 'Any exam score keeps you at ' + fmt(T) + ' or above.' : e > 100 ? 'Even a 100 on the exam won’t reach ' + fmt(T) + '.' : 'You need ' + e + ' or higher on the exam for ' + art(letter(T)) + ' ' + letter(T) + ' (' + fmt(T) + ').';
+  } else if (T > 0) need = 'Needs both nine-weeks grades first.';
+  return { s, exam: exam == null ? '' : exam, sem: sv ? 'Grade: <b class="' + gcls(sv.v) + '">' + esc(fmt(sv.v, 1)) + '% ' + esc(letter(sv.v)) + '</b>' + (sv.est ? ' <span class="muted">(estimate)</span>' : '') : '', need };
+}
+function openClass(id) {
+  const c = data.classes.find(x => x.id === id);
+  if (!c) return;
+  S.cls = id; S.wiOn = false; S.mAdd = false; S.mNeed = false;
+  const t = termOf(c);
+  S.mterm = t ? t.label : null;
+  renderClass();
+  if (!dlg.open) dlg.showModal();
+  $('#cbody').scrollTop = 0;
+  snap();
+}
+dlg.addEventListener('close', () => { S.cls = null; S.wiOn = false; snap(); });
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 function renderClass() {
   const c = data.classes.find(x => x.id === S.cls);
-  if (!c) { S.cls = null; return render(); }
-  const t = termOf(c);
+  if (!c) { if (dlg.open) dlg.close(); return; }
+  const t = mTerm(c);
   const off = official(t);
-  const key = t ? wkey(c, t) : '';
-  const w = S.wi[key];
+  const w = t ? S.wi[wkey(c, t)] : null;
   const proj = t && w ? projected(c, t) : null;
-  const cs = t ? catStats({ cats: t.cats, asg: modded(c, t) }) : [];
+  const shown = proj != null ? proj : off;
+  const lv = levelOf(c);
+  const list = t ? modded(c, t).map((a, i) => Object.assign({ _i: i }, a)) : [];
+  const cs = t ? catStats({ cats: t.cats, asg: list }) : [];
   if (!S.need.c || !cs.some(x => x.key === S.need.c)) S.need.c = cs.length ? cs.reduce((a, b) => (b.weight || 0) > (a.weight || 0) ? b : a).key : '';
-  const terms = c.terms.map(x => '<button class="chip" data-cterm="' + esc(x.label) + '" aria-pressed="' + (x === t) + '">' + esc(x.label) + (official(x) != null ? ' · ' + esc(fmt(official(x), 0)) : '') + '</button>').join('');
-  const list = t ? modded(c, t) : [];
-  const groups = catStats({ cats: t ? t.cats : [], asg: list.map((a, i) => Object.assign({ _i: i }, a)) });
-  const rows = groups.map(gp => '<div class="catname">' + esc(gp.name) + (gp.weight != null ? ' · ' + esc(fmt(gp.weight)) + '%' : '') + '</div><ul class="alist">' +
-    gp.list.slice().sort((a, b) => (skyDate(b.d) || 9e15) - (skyDate(a.d) || 9e15)).map(a => {
-      const orig = t.asg[a._i];
-      const v = a.p > 0 && a.e != null ? a.e / a.p * 100 : a.pct;
-      const editable = S.wiOn && !a.fake;
-      const score = editable ? '<span class="wi"><input type="number" inputmode="decimal" step="any" data-ed="' + a._i + '" value="' + esc(w && w.ed[a._i] != null ? w.ed[a._i] : (orig.p > 0 ? (orig.e ?? '') : (orig.pct ?? ''))) + '" aria-label="Score for ' + esc(a.n) + '"> ' + (orig.p > 0 ? '/ ' + esc(fmt(orig.p)) : '%') + '</span>'
-        : '<span class="pill ' + gcls(counted(a) ? v : null) + '">' + (a.nc ? 'NC' : counted(a) ? esc(fmt(v, 0)) : '—') + '</span>';
-      return '<li><div><div class="an">' + esc(a.n) + (a.fake ? '<span class="tag n">what-if</span>' : '') + (a.miss ? '<span class="tag">Missing</span>' : '') + (a.abs ? '<span class="tag n">Absent</span>' : '') + '</div>' +
-        '<div class="meta">' + esc([short(skyDate(a.d)), a.p > 0 && a.e != null ? fmt(a.e) + ' / ' + fmt(a.p) : ''].filter(Boolean).join(' · ')) + '</div></div>' + score + '</li>';
-    }).join('') + '</ul>').join('');
+  const opts = c.terms.filter(x => official(x) != null || (x.asg || []).length).map(x => '<option value="' + esc(x.label) + '"' + (x === t ? ' selected' : '') + '>' + esc(x.label) + (official(x) != null ? ' · ' + esc(fmt(official(x), 1)) : '') + '</option>').join('');
+  const W = cs.reduce((a, x) => a + (x.weight || 0), 0);
+  const allW = cs.length && cs.every(x => x.weight != null) && W > 0;
+  let worst = null;
+  if (allW) cs.forEach(x => { if (x.pct == null) return; const lost = x.weight / W * (100 - x.pct); if (!worst || lost > worst.lost) worst = { name: x.name, lost }; });
   const catOpts = cs.map(x => '<option value="' + esc(x.key) + '"' + (x.key === S.need.c ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
-  $('#v-class').innerHTML =
-    '<button class="back" id="back">← All classes</button>' +
-    '<div class="dhead"><div><h2>' + esc(pretty(c.name)) + '</h2><div class="muted" style="margin-top:6px">' + esc([teacher(c.teacher), c.period ? 'Period ' + c.period : '', c.time].filter(Boolean).join(' · ')) + '</div></div>' +
-    '<div class="dg ' + gcls(off) + '">' + esc(fmt(off)) + '<small>' + esc(t ? t.label : '') + ' grade</small>' + (proj != null ? '<div class="proj ' + gcls(proj) + '">What-if: ' + esc(fmt(proj)) + ' (' + (proj - off >= 0 ? '+' : '') + esc(fmt(proj - (off ?? proj))) + ')</div>' : '') + '</div></div>' +
-    '<div class="terms" style="padding:14px 0 0">' + terms + '</div>' +
-    (t ? '<div class="panel"><h3>How it\u2019s going</h3>' + chartHtml(t) + '</div>' +
-      '<div class="two"><div class="panel"><h3>Categories</h3>' + (cs.length ? cs.map(x => '<div class="catrow"><span>' + esc(x.name) + (x.weight != null ? ' <span class="muted">(' + esc(fmt(x.weight)) + '%)</span>' : '') + '</span><b class="' + gcls(x.pct) + '">' + esc(fmt(x.pct)) + '</b><div class="bar"><i style="width:' + Math.max(0, Math.min(100, x.pct || 0)) + '%;background:' + gvar(x.pct) + '"></i></div></div>').join('') : '<p class="muted">No category info for this term.</p>') + '</div>' +
-      '<div class="panel"><h3>What do I need?</h3>' + (cs.length ? '<div class="need"><div><label for="n-t">Goal grade</label><input type="number" id="n-t" value="' + esc(S.need.t) + '" inputmode="decimal"></div><div><label for="n-c">Next one is a</label><select id="n-c">' + catOpts + '</select></div><div><label for="n-p">Worth (points)</label><input type="number" id="n-p" value="' + esc(S.need.p) + '" inputmode="decimal"></div></div><div class="needout" id="needout">' + esc(needCalc(c, t)) + '</div>' : '<p class="muted">Bring in assignments to use this.</p>') + '</div></div>' +
-      '<div class="panel"><div class="sec-h" style="margin-bottom:0"><h3 style="margin:0 auto 0 0">Assignments</h3>' +
-      (t.asg && t.asg.length ? '<button class="btn ' + (S.wiOn ? '' : 'ghost') + '" id="wi-tog">' + (S.wiOn ? 'Done' : 'Try what-if scores') + '</button>' + (w ? '<button class="btn ghost" id="wi-reset">Reset</button>' : '') : '') + '</div>' +
-      (S.wiOn ? '<p class="small muted">Change any score or add a pretend assignment. Nothing changes in Skyward.</p><form class="addrow" id="wi-add"><input type="text" id="wa-n" placeholder="Pretend assignment" aria-label="Name"><select id="wa-c" aria-label="Category">' + catOpts + '</select><input type="number" id="wa-e" placeholder="Score" step="any" inputmode="decimal" aria-label="Score" required><input type="number" id="wa-p" placeholder="Out of" value="100" step="any" inputmode="decimal" aria-label="Out of" required><button class="btn">Add</button></form>' : '') +
-      (rows || '<p class="muted">No assignments for this term yet.</p>') + '</div>'
-      : '<div class="empty" style="margin-top:14px">No grades for this class yet.</div>');
+  const sb = t ? semBox(c, t, proj) : null;
+  const tr = t ? running(t) : [];
+  const groups = cs.map(gp => {
+    const head = '<div class="ahead"><b>' + esc(gp.name) + '</b><span class="muted">' + esc([gp.weight != null ? fmt(gp.weight) + '% of grade' : '', gp.list.length + ' assignment' + (gp.list.length === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</span><span class="ap ' + gcls(gp.pct) + '">' + esc(fmt(gp.pct, 1)) + (gp.pct != null ? '%' : '') + '</span></div>';
+    const rows = gp.list.slice().sort((a, b) => (skyDate(b.d) || 9e15) - (skyDate(a.d) || 9e15)).map(a => {
+      const orig = t.asg[a._i];
+      const v = pctOf(a);
+      const editable = S.wiOn && !a.fake && orig;
+      const score = editable ? '<span><input type="number" inputmode="decimal" step="any" data-ed="' + a._i + '" value="' + esc(w && w.ed[a._i] != null ? w.ed[a._i] : (orig.p > 0 ? (orig.e ?? '') : (orig.pct ?? ''))) + '" aria-label="Score for ' + esc(a.n) + '"> ' + (orig.p > 0 ? '/ ' + esc(fmt(orig.p)) : '%') + '</span>'
+        : '<span class="s ' + gcls(counted(a) ? v : null) + '">' + (a.nc ? 'NC' : counted(a) ? esc(fmt(v, 1)) + '%' : a.miss ? 'Missing' : '—') + '</span>';
+      return '<div class="arow"><div><div>' + esc(a.n) + (a.fake ? '<span class="tag n">what-if</span>' : '') + (a.miss ? '<span class="tag">Missing</span>' : '') + (a.abs ? '<span class="tag n">Absent</span>' : '') + '</div>' + (a.p > 0 && a.e != null && !editable ? '<div class="d">' + esc(fmt(a.e) + ' / ' + fmt(a.p)) + '</div>' : '') + '</div><span class="d">' + esc(mdy(skyDate(a.d))) + '</span>' + score + '</div>';
+    }).join('');
+    return head + rows;
+  }).join('');
+  $('#cbody').innerHTML =
+    '<div class="m-head"><div><h2 id="c-title">' + esc(pretty(c.name)) + (shown != null ? '<span class="gchip" title="' + esc(LV[lv][0]) + ' grade points at this grade">GPA ' + esc(points(shown, lv).toFixed(2)) + '</span>' : '') + '</h2><div class="muted" style="margin-top:6px">' + esc([teacher(c.teacher), c.period ? 'Period ' + c.period : '', c.time].filter(Boolean).join(' · ')) + '</div></div>' +
+    '<div class="m-act">' + (opts ? '<select id="m-term" aria-label="Grading period">' + opts + '</select>' : '') + '<button class="xbtn" id="m-close" aria-label="Close">✕</button></div></div>' +
+    (t ? '<div class="m-grid"><div class="m-left">' +
+      '<div class="box"><div class="gbx"><div class="L ' + gcls(shown) + '">' + esc(letter(shown) || '–') + '</div><div><div class="P ' + gcls(shown) + '">' + esc(fmt(shown, 2)) + (shown != null ? '%' : '') + '</div><div class="muted small">' + esc(t.label) + (proj != null ? ' · what-if' : '') + '</div>' + (proj != null && off != null ? '<div class="proj muted">Skyward: ' + esc(fmt(off, 2)) + '% (' + (proj - off >= 0 ? '+' : '−') + esc(fmt(Math.abs(proj - off), 2)) + ')</div>' : '') + '</div></div>' + (tr.length > 1 ? '<div style="margin-top:8px">' + lineChart(tr, { w: 300, h: 90, axis: false, label: 'Grade over time in ' + t.label }) + '</div>' : '') + '</div>' +
+      (cs.length ? '<div class="box"><table class="ctab"><thead><tr><th>Category</th><th>Grade</th><th>Counts</th></tr></thead><tbody>' + cs.map(x => '<tr><td>' + esc(x.name) + '</td><td class="' + gcls(x.pct) + '">' + esc(fmt(x.pct, 1)) + (x.pct != null ? '%' : '') + '</td><td>' + (x.weight != null ? esc(fmt(x.weight)) + '%' : '—') + '</td></tr>').join('') +
+        '<tr class="tot"><td>Total</td><td class="' + gcls(shown) + '">' + esc(fmt(shown, 1)) + (shown != null ? '%' : '') + '</td><td>' + (allW ? esc(fmt(W)) + '%' : '') + '</td></tr></tbody></table>' +
+        (worst && worst.lost >= 0.05 ? '<p class="hint"><b>' + esc(worst.name) + '</b> is taking the most off this grade, about ' + esc(fmt(worst.lost, 1)) + ' points.</p>' : '') + '</div>' : '') +
+      (sb ? '<div class="box"><h3>' + esc(sb.s.name) + ' exam</h3><div class="exrow"><label for="m-exam">Exam score</label><input type="number" inputmode="decimal" id="m-exam" placeholder="—" value="' + esc(sb.exam) + '"></div><div class="exrow"><label for="m-examt">Semester goal</label><input type="number" inputmode="decimal" id="m-examt" value="' + esc(S.examT) + '"></div><div class="semout" id="m-semout">' + esc(sb.s.name) + ' ' + sb.sem + '</div><div class="small muted" id="m-examneed" style="margin-top:4px">' + esc(sb.need) + '</div></div>' : '') +
+    '</div><div class="box">' +
+      '<div class="ahead2"><h3>Assignments</h3>' + ((t.asg || []).length ? '<label class="sw"><input type="checkbox" id="wi-tog" role="switch"' + (S.wiOn ? ' checked' : '') + '>Try different scores</label>' + (w ? '<button class="linkbtn" id="wi-reset">Reset</button>' : '') : '') + '</div>' +
+      (groups || '<p class="muted">' + (t.err ? 'Couldn’t read this class’s assignments last time. Try refreshing.' : 'No assignments loaded for this grading period. Load all grading periods under Settings to see older ones.') + '</p>') +
+      (cs.length ? '<div class="mfoot"><button class="btn ghost" id="m-add" aria-expanded="' + S.mAdd + '">+ Add a hypothetical</button><button class="btn ghost" id="m-need" aria-expanded="' + S.mNeed + '">What do I need?</button></div>' : '') +
+      (S.mAdd && cs.length ? '<form class="subform" id="wi-add"><div class="wide"><label for="wa-n">Name</label><input type="text" id="wa-n" placeholder="Pretend assignment"></div><div class="wide"><label for="wa-c">Category</label><select id="wa-c">' + catOpts + '</select></div><div><label for="wa-e">Score</label><input type="number" id="wa-e" step="any" inputmode="decimal" required></div><div><label for="wa-p">Out of</label><input type="number" id="wa-p" value="100" step="any" inputmode="decimal" required></div><div style="align-self:end"><button class="btn">Add</button></div></form>' : '') +
+      (S.mNeed && cs.length ? '<div class="needbox"><div class="need"><div><label for="n-t">Target %</label><input type="number" id="n-t" value="' + esc(S.need.t) + '" inputmode="decimal"></div><div><label for="n-c">On a new</label><select id="n-c">' + catOpts + '</select></div><div><label for="n-p">Worth (points)</label><input type="number" id="n-p" value="' + esc(S.need.p) + '" inputmode="decimal"></div></div><div class="needout" id="needout">' + esc(needCalc(c, t)) + '</div></div>' : '') +
+      '<p class="note">What-if scores stay on this screen. Nothing changes in Skyward.</p>' +
+    '</div></div>' : '<div class="empty">No grades for this class yet.</div>');
 }
-$('#v-class').addEventListener('click', e => {
+function updSem() {
+  const c = data.classes.find(x => x.id === S.cls); if (!c) return;
+  const t = mTerm(c), w = t ? S.wi[wkey(c, t)] : null;
+  const sb = t ? semBox(c, t, t && w ? projected(c, t) : null) : null;
+  if (!sb) return;
+  $('#m-semout').innerHTML = esc(sb.s.name) + ' ' + sb.sem;
+  $('#m-examneed').textContent = sb.need;
+}
+$('#cbody').addEventListener('click', e => {
   const c = data.classes.find(x => x.id === S.cls);
-  if (e.target.closest('#back')) { S.cls = null; S.wiOn = false; render(); return; }
-  const ct = e.target.closest('[data-cterm]');
-  if (ct) { S.term = ct.dataset.cterm; render(); return; }
-  if (e.target.closest('#wi-tog')) { S.wiOn = !S.wiOn; renderClass(); return; }
-  if (e.target.closest('#wi-reset')) { delete S.wi[wkey(c, termOf(c))]; S.wiOn = false; renderClass(); snap(); }
+  if (!c) return;
+  if (e.target.closest('#m-close')) { dlg.close(); return; }
+  if (e.target.closest('#m-add')) { S.mAdd = !S.mAdd; renderClass(); if (S.mAdd) $('#wa-n').focus(); return; }
+  if (e.target.closest('#m-need')) { S.mNeed = !S.mNeed; renderClass(); if (S.mNeed) $('#n-t').focus(); return; }
+  if (e.target.closest('#wi-reset')) { delete S.wi[wkey(c, mTerm(c))]; S.wiOn = false; renderClass(); snap(); }
 });
-$('#v-class').addEventListener('change', e => {
+$('#cbody').addEventListener('change', e => {
   const c = data.classes.find(x => x.id === S.cls);
-  const t = c && termOf(c);
+  const t = c && mTerm(c);
   if (!t) return;
   const el = e.target;
+  if (el.id === 'm-term') { S.mterm = el.value; renderClass(); snap(); return; }
+  if (el.id === 'wi-tog') { S.wiOn = el.checked; renderClass(); return; }
   if (el.dataset.ed != null) {
     const k = wkey(c, t);
     const w = S.wi[k] || (S.wi[k] = { ed: {}, add: [] });
@@ -664,23 +1120,32 @@ $('#v-class').addEventListener('change', e => {
     renderClass(); snap();
   } else if (el.id === 'n-c') { S.need.c = el.value; $('#needout').textContent = needCalc(c, t); snap(); }
 });
-$('#v-class').addEventListener('input', e => {
+$('#cbody').addEventListener('input', e => {
   const c = data.classes.find(x => x.id === S.cls);
-  const t = c && termOf(c);
+  const t = c && mTerm(c);
   if (!t) return;
-  if (e.target.id === 'n-t' || e.target.id === 'n-p') {
-    S.need[e.target.id === 'n-t' ? 't' : 'p'] = e.target.value;
-    $('#needout').textContent = needCalc(c, t); snap();
-  }
+  const id = e.target.id;
+  if (id === 'n-t' || id === 'n-p') { S.need[id === 'n-t' ? 't' : 'p'] = e.target.value; $('#needout').textContent = needCalc(c, t); snap(); }
+  if (id === 'm-exam') { const s = semOfTerm(t); if (s) S.exam[c.id + '|' + s.key] = e.target.value; updSem(); }
+  if (id === 'm-examt') { S.examT = e.target.value; updSem(); }
 });
-$('#v-class').addEventListener('submit', e => {
+$('#cbody').addEventListener('submit', e => {
   if (e.target.id !== 'wi-add') return;
   e.preventDefault();
-  const c = data.classes.find(x => x.id === S.cls), t = termOf(c);
+  const c = data.classes.find(x => x.id === S.cls), t = mTerm(c);
   const k = wkey(c, t);
   const w = S.wi[k] || (S.wi[k] = { ed: {}, add: [] });
   w.add.push({ n: $('#wa-n').value.trim() || 'Pretend assignment', cat: $('#wa-c').value, e: $('#wa-e').value, p: $('#wa-p').value || 100 });
+  S.mAdd = false;
   renderClass(); snap();
+});
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { location.hash = '#' + go.dataset.go; return; }
+  if (e.target.closest('#h-refresh')) { if (token) runRefresh({ token }); else location.hash = '#settings'; return; }
+  if (e.target.closest('#cdlg')) return;
+  const r = e.target.closest('[data-cls]');
+  if (r && !e.target.closest('input,select,a')) openClass(r.dataset.cls);
 });
 
 /* ---------- assignments ---------- */
@@ -689,21 +1154,20 @@ function allAsg() {
   data.classes.forEach(c => { const t = termOf(c); (t && t.asg || []).forEach(a => out.push({ a, c })); });
   return out.sort((x, y) => (skyDate(y.a.d) || 0) - (skyDate(x.a.d) || 0));
 }
-const missingList = () => allAsg().filter(x => x.a.miss);
 const AF = [['all', 'All'], ['missing', 'Missing'], ['recent', 'Last 2 weeks'], ['low', 'Below 70']];
 let aRows = [];
 function renderAssign() {
   $('#af').innerHTML = AF.map(([k, l]) => '<button class="chip" data-af="' + k + '" aria-pressed="' + (S.af === k) + '">' + l + '</button>').join('');
-  const q = S.q.trim().toLowerCase(), cut = new Date(+today() - 14 * 864e5);
+  const q = S.q.trim().toLowerCase(), cut = addDays(today(), -14);
   aRows = allAsg().filter(({ a, c }) => {
-    const v = a.p > 0 && a.e != null ? a.e / a.p * 100 : a.pct;
+    const v = pctOf(a);
     if (S.af === 'missing' && !a.miss) return false;
     if (S.af === 'recent' && !(skyDate(a.d) >= cut)) return false;
     if (S.af === 'low' && !(counted(a) && v < 70)) return false;
     return !q || (a.n + ' ' + c.name + ' ' + a.cat).toLowerCase().includes(q);
   });
   $('#alist').innerHTML = aRows.length ? aRows.slice(0, 300).map(({ a, c }) => {
-    const v = a.p > 0 && a.e != null ? a.e / a.p * 100 : a.pct;
+    const v = pctOf(a);
     return '<li><div><div class="an">' + esc(a.n) + (a.miss ? '<span class="tag">Missing</span>' : '') + '</div><div class="meta"><span class="dot" style="background:' + colorOf(c) + '"></span>' +
       esc([pretty(c.name), a.cat, short(skyDate(a.d)), a.p > 0 && a.e != null ? fmt(a.e) + ' / ' + fmt(a.p) : ''].filter(Boolean).join(' · ')) + '</div></div>' +
       '<span class="pill ' + gcls(counted(a) ? v : null) + '">' + (a.nc ? 'NC' : counted(a) ? esc(fmt(v, 0)) : '—') + '</span></li>';
@@ -714,7 +1178,7 @@ $('#aq').addEventListener('input', e => { S.q = e.target.value; renderAssign(); 
 
 /* ---------- planner ---------- */
 const SAMPLE = () => {
-  const t = today(), d = n => ymd(new Date(+t + n * 864e5));
+  const t = today(), d = n => ymd(addDays(t, n));
   return [
     { id: 's1', title: 'Read chapter 12 and take notes', cls: data.classes[0] ? pretty(data.classes[0].name) : '', due: d(1), type: 'Homework', notes: '', sample: true },
     { id: 's2', title: 'Unit test: trig identities', cls: data.classes[1] ? pretty(data.classes[1].name) : '', due: d(3), type: 'Test', notes: 'Review practice set 4', sample: true },
@@ -743,17 +1207,18 @@ function renderPlanner() {
   const cur = $('#p-class').value;
   $('#p-class').innerHTML = opts.join('');
   $('#p-class').value = cur;
-  if (!$('#p-date').value) $('#p-date').value = ymd(new Date(+today() + 864e5));
+  if (!$('#p-date').value) $('#p-date').value = ymd(addDays(today(), 1));
   const list = plan.length ? plan : SAMPLE();
   const t0 = today();
-  const G = [['late', 'Overdue', p => !p.done && fromYmd(p.due) < t0], ['today', 'Today', p => !p.done && +fromYmd(p.due) === +t0],
-    ['tom', 'Tomorrow', p => !p.done && (fromYmd(p.due) - t0) / 864e5 === 1], ['week', 'This week', p => !p.done && (fromYmd(p.due) - t0) / 864e5 > 1 && (fromYmd(p.due) - t0) / 864e5 <= 7],
-    ['later', 'Later', p => !p.done && (fromYmd(p.due) - t0) / 864e5 > 7], ['done', 'Done', p => p.done]];
+  const dd = p => Math.round((fromYmd(p.due) - t0) / 864e5);
+  const G = [['late', 'Overdue', p => !p.done && dd(p) < 0], ['today', 'Today', p => !p.done && dd(p) === 0],
+    ['tom', 'Tomorrow', p => !p.done && dd(p) === 1], ['week', 'This week', p => !p.done && dd(p) > 1 && dd(p) <= 7],
+    ['later', 'Later', p => !p.done && dd(p) > 7], ['done', 'Done', p => p.done]];
   const html = G.map(([k, l, f]) => {
     const items = list.filter(f).sort((a, b) => k === 'done' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due));
     return items.length ? '<div class="pgroup"><h3 class="' + (k === 'late' ? 'late' : '') + '">' + l + ' <span class="muted small">' + items.length + '</span></h3>' + items.slice(0, k === 'done' ? 20 : 999).map(taskHtml).join('') + '</div>' : '';
   }).join('');
-  $('#plist').innerHTML = (plan.length ? '' : '<p class="small muted" style="margin-top:18px">These are sample tasks. Add your own above and they\u2019ll disappear.</p>') + html;
+  $('#plist').innerHTML = (plan.length ? '' : '<p class="small muted" style="margin-top:18px">These are sample tasks. Add your own above and they’ll disappear.</p>') + html;
 }
 const savePlan = () => ls.set(K.plan, plan);
 $('#pform').addEventListener('submit', e => {
@@ -784,13 +1249,13 @@ function onTask(e) {
   const p = plan.find(x => x.id === box.dataset.id);
   if (!p) return;
   const act = el.dataset.act;
-  if (act === 'done') { p.done = el.checked; savePlan(); if (p.done) toast('Nice, checked off'); render(); }
-  if (act === 'del') {
+  if (act === 'done' && e.type === 'change') { p.done = el.checked; savePlan(); if (p.done) toast('Nice, checked off'); render(); }
+  if (act === 'del' && e.type === 'click') {
     const i = plan.indexOf(p);
     plan.splice(i, 1); savePlan(); render();
     toast('Deleted', () => { plan.splice(i, 0, p); savePlan(); render(); });
   }
-  if (act === 'edit') {
+  if (act === 'edit' && e.type === 'click') {
     S.edit = p.id;
     location.hash = '#planner';
     $('#p-title').value = p.title; $('#p-class').value = p.cls; $('#p-date').value = p.due; $('#p-type').value = p.type; $('#p-notes').value = p.notes || '';
@@ -798,42 +1263,108 @@ function onTask(e) {
     $('#p-title').focus();
   }
 }
-$('#plist').addEventListener('click', onTask);
-$('#plist').addEventListener('change', onTask);
-$('#soon').addEventListener('click', onTask);
-$('#soon').addEventListener('change', onTask);
+['click', 'change'].forEach(ev => { $('#plist').addEventListener(ev, onTask); $('#v-home').addEventListener(ev, e => { if (e.target.closest('#soon')) onTask(e); }); });
 
 /* ---------- gpa ---------- */
+const lvSelect = (attr, id, lv, label) => '<select ' + attr + '="' + esc(id) + '" aria-label="Level for ' + esc(label) + '">' + Object.keys(LV).map(k => '<option value="' + k + '"' + (k === lv ? ' selected' : '') + '>' + LV[k][0] + '</option>').join('') + '</select>';
 function renderGpa() {
   const g = gpa();
-  $('#g-w').textContent = g.w == null ? '–' : g.w.toFixed(2);
-  $('#g-u').textContent = g.u == null ? '–' : g.u.toFixed(2);
-  $('#gbody').innerHTML = data.classes.map(c => {
-    const lv = gpaLv[c.id] || levelGuess(c.name);
-    const v = gpaOv[c.id] != null ? gpaOv[c.id] : official(termOf(c));
-    const p = ptsFor(v, LV[lv][1]);
-    return '<tr><td>' + esc(pretty(c.name)) + '</td><td><select data-lv="' + esc(c.id) + '" aria-label="Level for ' + esc(pretty(c.name)) + '">' +
-      Object.keys(LV).map(k => '<option value="' + k + '"' + (k === lv ? ' selected' : '') + '>' + LV[k][0] + '</option>').join('') + '</select></td>' +
-      '<td><input type="number" inputmode="decimal" data-gv="' + esc(c.id) + '" value="' + esc(v == null ? '' : Math.round(v * 100) / 100) + '" aria-label="Grade for ' + esc(pretty(c.name)) + '"></td><td class="num" style="font-weight:700">' + (p == null ? '–' : p.toFixed(1)) + '</td></tr>';
-  }).join('');
+  $('#g-r').textContent = g2(g.r); $('#g-w').textContent = g2(g.w); $('#g-u').textContent = g2(g.u);
+  $('#gbody').innerHTML = g.rows.filter(r => r.c).map(r => '<tr><td class="cn">' + esc(r.name) + '</td><td>' + lvSelect('data-lv', r.c.id, r.lv, r.name) + '</td><td>' + esc(r.sem) + '</td>' +
+    '<td><input type="number" inputmode="decimal" class="g-in' + (r.est ? ' est' : '') + '" data-gv="' + esc(r.k) + '" value="' + esc(Math.round(r.v * 100) / 100) + '" aria-label="' + esc(r.sem + ' grade for ' + r.name) + '"></td>' +
+    '<td class="r">' + esc(points(r.v, 'reg').toFixed(1)) + '</td><td class="r"><b>' + esc(points(r.v, r.lv).toFixed(1)) + '</b></td>' +
+    '<td><input type="checkbox" data-rk="' + esc(r.c.id) + '"' + (r.rk ? ' checked' : '') + ' aria-label="Count ' + esc(r.name) + ' in ranked GPA"></td></tr>').join('') ||
+    '<tr><td colspan="7" class="muted">No semester grades yet.</td></tr>';
+  $('#gxbody').innerHTML = extra.map(x => '<tr><td><input type="text" data-gx="name" data-id="' + esc(x.id) + '" value="' + esc(x.name || '') + '" placeholder="Class name" aria-label="Class name"></td><td>' + lvSelect('data-gxl', x.id, x.lv || 'reg', x.name || 'added class') + '</td><td><button class="ib" data-gxdel="' + esc(x.id) + '" aria-label="Remove">✕</button></td>' +
+    '<td><input type="number" inputmode="decimal" data-gx="g" data-id="' + esc(x.id) + '" value="' + esc(x.g ?? '') + '" aria-label="Grade"></td>' +
+    '<td class="r">' + esc(num(x.g) != null ? points(num(x.g), 'reg').toFixed(1) : '–') + '</td><td class="r"><b>' + esc(num(x.g) != null ? points(num(x.g), x.lv || 'reg').toFixed(1) : '–') + '</b></td>' +
+    '<td><input type="checkbox" data-gx="rk" data-id="' + esc(x.id) + '"' + (x.rk ? ' checked' : '') + ' aria-label="Count in ranked GPA"></td></tr>').join('');
+  $('#ptab').innerHTML = PBANDS.map((b, i) => '<tr><td>' + (i === 0 ? '97 and above' : b[0] === 71 ? '71–72' : b[0] === 70 ? '70' : b[0] + '–' + (PBANDS[i - 1][0] - 1)) + '</td><td>' + (b[1] + 1).toFixed(1) + '</td><td>' + (b[1] + .5).toFixed(1) + '</td><td>' + b[1].toFixed(1) + '</td></tr>').join('') + '<tr><td>Below 70</td><td>0</td><td>0</td><td>0</td></tr>';
 }
-$('#gbody').addEventListener('change', e => {
+$('#v-gpa').addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.lv) { gpaLv[el.dataset.lv] = el.value; ls.set(K.gpa, gpaLv); }
-  if (el.dataset.gv) { if (el.value === '') delete gpaOv[el.dataset.gv]; else gpaOv[el.dataset.gv] = +el.value; ls.set(K.ov, gpaOv); }
-  renderGpa(); renderHeader();
+  if (el.dataset.rk) { rankSet[el.dataset.rk] = el.checked; ls.set(K.rank, rankSet); }
+  if (el.dataset.gv) {
+    const k = el.dataset.gv, id = k.split('|')[0], cs = curSem();
+    if (k.includes('|') && gpaOv[id] != null) { if (cs && gpaOv[id + '|' + cs.key] == null) gpaOv[id + '|' + cs.key] = gpaOv[id]; delete gpaOv[id]; }
+    if (el.value === '') delete gpaOv[k]; else gpaOv[k] = +el.value;
+    ls.set(K.ov, gpaOv);
+  }
+  const x = el.dataset.id ? extra.find(y => y.id === el.dataset.id) : el.dataset.gxl ? extra.find(y => y.id === el.dataset.gxl) : null;
+  if (x) {
+    if (el.dataset.gxl) x.lv = el.value;
+    if (el.dataset.gx === 'name') x.name = el.value.trim();
+    if (el.dataset.gx === 'g') x.g = el.value;
+    if (el.dataset.gx === 'rk') x.rk = el.checked;
+    ls.set(K.extra, extra);
+  }
+  renderGpa();
+});
+$('#v-gpa').addEventListener('click', e => {
+  if (e.target.closest('#gx-add')) { extra.push({ id: 'x' + Date.now().toString(36), name: '', lv: 'reg', rk: false, g: '' }); ls.set(K.extra, extra); renderGpa(); const ins = document.querySelectorAll('#gxbody input[data-gx=name]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+  const d = e.target.closest('[data-gxdel]');
+  if (d) { extra = extra.filter(x => x.id !== d.dataset.gxdel); ls.set(K.extra, extra); renderGpa(); }
+});
+
+/* ---------- attendance ---------- */
+function renderAtt() {
+  const a = attInfo();
+  let body;
+  if (!a) body = '<div class="empty">Attendance shows up here after your next refresh, if Skyward lists it.</div>';
+  else if (a.err && !a.ent.length) body = '<div class="empty">Couldn’t read attendance from Skyward last time. It’ll try again on the next refresh.</div>';
+  else if (!a.ent.length) body = '<div class="empty">Skyward doesn’t list any absences or tardies. Nice.</div>';
+  else body = '<div class="tiles"><div class="card tile"><div class="tn num">' + a.absDays + '</div><div><div class="tl">Days absent</div><div class="ty">Days with at least one absence</div></div></div><div class="card tile"><div class="tn num">' + a.tardies + '</div><div><div class="tl">Tardies</div><div class="ty">Periods marked tardy</div></div></div><div class="card tile"><div class="tn num">' + a.days + '</div><div><div class="tl">Days listed</div><div class="ty">In Skyward this year</div></div></div></div>' +
+    '<div class="att-grid"><section class="card"><div class="chead"><h2>By class</h2></div><div class="scroll"><table class="gt"><thead><tr><th class="cl">Class</th><th>Periods absent</th><th>Tardies</th></tr></thead><tbody>' +
+    a.by.map(b => '<tr><td class="cn">' + esc(pretty(b.name)) + '</td><td>' + b.abs + '</td><td>' + b.tardy + '</td></tr>').join('') + '</tbody></table></div><p class="note">Counted from the entries Skyward lists. Exam exemptions depend on your campus’s rules, so check with your school.</p></section>' +
+    '<section class="card"><div class="chead"><h2>Entries</h2><span class="muted small">' + a.ent.length + '</span></div><div class="scroll"><table class="gt att"><thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th><th>Description</th></tr></thead><tbody>' +
+    a.ent.map(e => '<tr><td>' + esc(e.d ? DOW[e.d.getDay()] + ' ' + mdy(e.d) : e.date) + '</td><td>' + esc(e.period) + '</td><td>' + esc(pretty(e.cls)) + '</td><td>' + (e.code ? '<span class="code' + (e.tardy ? ' t' : '') + '">' + esc(e.code) + '</span>' : '') + '</td><td>' + esc(e.desc) + '</td></tr>').join('') + '</tbody></table></div></section></div>';
+  $('#v-att').innerHTML = '<div class="phead"><h1>Attendance</h1></div>' + body;
+}
+
+/* ---------- activity ---------- */
+function renderAct() {
+  const ev = events();
+  const shown = ev.slice(0, S.actN);
+  const days = [];
+  shown.forEach(e => { const d = new Date(e.at); const k = ymd(d); let g = days.find(x => x.k === k); if (!g) days.push(g = { k, d, list: [] }); g.list.push(e); });
+  $('#v-act').innerHTML = '<div class="phead"><h1>Activity</h1><span class="muted small">Grades as they come in, newest first</span></div>' +
+    (days.length ? '<div class="card">' + days.map(g => '<div class="aday"><h3>' + esc(longDay(g.d)) + ' · ' + esc(dayAgo(g.d)) + '</h3>' + g.list.map(evHtml).join('') + '</div>').join('') +
+      (ev.length > shown.length ? '<button class="btn ghost" id="act-more" style="margin-top:14px">Show more (' + (ev.length - shown.length) + ')</button>' : '') + '</div>'
+      : '<div class="empty">Nothing yet. Graded assignments and grade changes show up here.</div>') +
+    '<p class="note">Assignments are listed by due date. Score changes Gradeboard notices between refreshes show the time it noticed them.</p>';
+}
+$('#v-act').addEventListener('click', e => { if (e.target.closest('#act-more')) { S.actN += 100; renderAct(); } });
+
+/* ---------- preferences ---------- */
+function applyPrefs() {
+  if (prefs.theme === 'light' || prefs.theme === 'dark') document.documentElement.dataset.theme = prefs.theme; else delete document.documentElement.dataset.theme;
+  document.body.classList.toggle('privacy', !!prefs.blur);
+  $('#eye').setAttribute('aria-pressed', String(!!prefs.blur));
+  $('#eye-t').textContent = prefs.blur ? 'Show grades' : 'Hide grades';
+  $('#theme').innerHTML = [['system', 'Device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => '<button class="chip" data-theme="' + k + '" aria-pressed="' + (prefs.theme === k) + '">' + l + '</button>').join('');
+  $('#pr-blur').checked = !!prefs.blur;
+  $('#pr-auto').checked = !!prefs.auto;
+}
+const savePrefs = () => { ls.set(K.pref, prefs); applyPrefs(); };
+$('#eye').addEventListener('click', () => { prefs.blur = !prefs.blur; savePrefs(); });
+$('#theme').addEventListener('click', e => { const b = e.target.closest('[data-theme]'); if (b) { prefs.theme = b.dataset.theme; savePrefs(); } });
+$('#pr-blur').addEventListener('change', e => { prefs.blur = e.target.checked; savePrefs(); });
+$('#pr-auto').addEventListener('change', e => { prefs.auto = e.target.checked; savePrefs(); });
+$('#pr-clear').addEventListener('click', () => {
+  const old = actLog;
+  actLog = []; ls.set(K.act, actLog); render();
+  toast('Activity history cleared', () => { actLog = old; ls.set(K.act, actLog); render(); });
 });
 
 /* ---------- account & syncing ---------- */
-let token = ls.get(K.tok, null);
-let busy = false;
 function acceptData(d) {
   if (!d || !Array.isArray(d.classes)) return false;
   d.classes.forEach(c => { c.id = String(c.id); c.terms = Array.isArray(c.terms) ? c.terms : []; c.terms.forEach(t => { t.asg = Array.isArray(t.asg) ? t.asg : []; t.cats = Array.isArray(t.cats) ? t.cats : []; }); });
-  const keepTerm = S.term && d.classes.some(c => c.terms.some(t => t.label === S.term));
+  if ((!d.att || d.att.err) && data && !data.demo && data.att && !data.att.err) d.att = data.att;
   data = d; demo = false;
   ls.set(K.data, d);
-  if (!keepTerm) S.term = defaultTerm();
+  S.term = defaultTerm();
   return true;
 }
 function setBusy(on, step, pct) {
@@ -849,25 +1380,24 @@ function setBusy(on, step, pct) {
   if (!on) { ['#sync-bar', '#prog-fill'].forEach(x => { $(x).style.width = '0%'; }); $('#sync-p').textContent = '0%'; $('#prog-p').textContent = '0%'; }
   $('#prog').classList.toggle('on', on);
   ['l-go', 'a-refresh', 'a-all'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = on; });
-  $('#go-connect').disabled = on;
 }
 function renderAccount() {
-  const inn = !!token || (!demo && ls.get(K.user, ''));
   $('#signed-out').hidden = !!token;
   $('#signed-in').hidden = !token;
   const at = !demo && data.at ? new Date(data.at) : null;
-  $('#acct-line').textContent = (ls.get(K.user, '') ? 'Signed in as ' + ls.get(K.user, '') + '. ' : '') + (at ? 'Grades last updated ' + short(at) + ' at ' + at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : '');
-  $('#tab-acct').textContent = token ? 'Account' : 'Sign in';
-  $('#go-connect').textContent = token ? (busy ? 'Updating…' : 'Refresh') : 'Sign in';
+  $('#acct-line').textContent = (ls.get(K.user, '') ? 'Signed in as ' + ls.get(K.user, '') + '. ' : '') + (at ? 'Grades last updated ' + short(at) + ' at ' + clock(at) + '.' : '');
 }
 async function runRefresh(body, quiet) {
   if (busy) return;
+  lastTry = Date.now();
+  const prev = demo ? null : data;
   $('#lmsg').textContent = ''; $('#lmsg').className = 'msg';
   setBusy(true, 'Starting', 1);
+  if (S.tab === 'home') renderHome();
   try {
     const r = await fetch('/api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.job) throw Object.assign(new Error(j.error || 'The server didn\u2019t answer. It may be waking up; try again in a minute.'), { signout: j.signout });
+    if (!r.ok || !j.job) throw Object.assign(new Error(j.error || 'The server didn’t answer. It may be waking up; try again in a minute.'), { signout: j.signout });
     for (;;) {
       await new Promise(res => setTimeout(res, 1000));
       const q = await fetch('/api/job/' + j.job);
@@ -876,7 +1406,7 @@ async function runRefresh(body, quiet) {
       if (s2.step) setBusy(true, s2.step, s2.pct);
       if (s2.partial && acceptData(s2.partial)) {
         S.wi = {};
-        if (S.tab === 'account') location.hash = '#grades';
+        if (S.tab === 'settings') location.hash = '#home';
         render();
         toast('Grades are in. Loading assignments…');
       }
@@ -884,13 +1414,16 @@ async function runRefresh(body, quiet) {
       if (s2.error) throw Object.assign(new Error(s2.error), { signout: s2.signout });
       if (s2.token) { token = s2.token; ls.set(K.tok, token); }
       acceptData(s2.data);
+      const ev = diffData(prev, data);
+      if (ev.length) { actLog = actLog.concat(ev).slice(-400); ls.set(K.act, actLog); }
       S.wi = {};
       setBusy(true, 'Done', 100);
       await new Promise(res => setTimeout(res, 500));
       setBusy(false);
       const noAsg = ((s2.data && s2.data.classes) || []).filter(c => (c.terms || []).some(t => t.err)).length;
-      toast(noAsg ? 'Grades updated, but couldn’t read assignments for ' + noAsg + (noAsg === 1 ? ' class' : ' classes') : 'Grades updated');
-      if (S.tab === 'account') location.hash = '#grades';
+      const nNew = ev.filter(x => x.type === 'new' || x.type === 'rescore').length;
+      toast(noAsg ? 'Grades updated, but couldn’t read assignments for ' + noAsg + (noAsg === 1 ? ' class' : ' classes') : nNew ? 'Grades updated · ' + nNew + ' new or changed score' + (nNew === 1 ? '' : 's') : 'Grades updated');
+      if (S.tab === 'settings') location.hash = '#home';
       render();
       return;
     }
@@ -898,8 +1431,8 @@ async function runRefresh(body, quiet) {
     setBusy(false);
     if (e.signout) { token = null; ls.del(K.tok); }
     $('#lmsg').textContent = e.message; $('#lmsg').className = 'msg gf';
-    if (quiet && !e.signout) toast('Couldn\u2019t update grades just now');
-    else if (S.tab !== 'account') location.hash = '#account';
+    if (quiet && !e.signout) toast('Couldn’t update grades just now');
+    else if (S.tab !== 'settings') location.hash = '#settings';
     render();
   }
 }
@@ -919,33 +1452,47 @@ let outArm = false;
 $('#a-out').addEventListener('click', () => {
   if (!outArm) { outArm = true; $('#a-out').textContent = 'Tap again to sign out'; setTimeout(() => { outArm = false; $('#a-out').textContent = 'Sign out'; }, 4000); return; }
   outArm = false; $('#a-out').textContent = 'Sign out';
-  token = null; ls.del(K.tok); ls.del(K.data); ls.del(K.user);
-  data = makeDemo(); demo = true; S.term = defaultTerm(); S.cls = null; S.wi = {};
-  $('#lmsg').textContent = 'Signed out. Your saved login and grades were erased from this device.'; $('#lmsg').className = 'msg';
+  token = null; ls.del(K.tok); ls.del(K.data); ls.del(K.user); ls.del(K.act);
+  actLog = [];
+  data = makeDemo(); demo = true; S.term = defaultTerm(); S.cls = null; S.wi = {}; S.sem = null;
+  $('#lmsg').textContent = 'Signed out. Your saved login, grades and activity were erased from this device.'; $('#lmsg').className = 'msg';
   render();
 });
-$('#go-connect').addEventListener('click', () => { if (token) runRefresh({ token }); else location.hash = '#account'; });
-$('#demo-go').addEventListener('click', () => { location.hash = '#account'; });
+$('#demo-go').addEventListener('click', () => { location.hash = '#settings'; });
+function autoTick() {
+  if (S.tab === 'home') { const sl = document.querySelector('#v-home .syncline'); if (sl) sl.innerHTML = syncLine(); }
+  if (token && prefs.auto && !busy && document.visibilityState === 'visible' && age() > AUTO_MS && Date.now() - lastTry > AUTO_MS) runRefresh({ token }, true);
+}
+setInterval(autoTick, 6e4);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoTick(); });
 
 /* ---------- routing & render ---------- */
 function render() {
-  if (S.term && !allLabels().includes(S.term)) S.term = defaultTerm();
-  renderHeader();
-  const view = S.cls && S.tab === 'grades' ? 'class' : S.tab;
-  document.querySelectorAll('section[data-view]').forEach(s => s.classList.toggle('on', s.dataset.view === view));
-  document.querySelectorAll('nav.tabs a').forEach(a => { if (a.dataset.tab === S.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  if (view === 'grades') renderGrades();
-  if (view === 'class') renderClass();
-  if (view === 'assignments') renderAssign();
-  if (view === 'planner') renderPlanner();
-  if (view === 'gpa') renderGpa();
+  if (!S.term || !allLabels().includes(S.term)) S.term = defaultTerm();
+  $('#demo').hidden = !demo;
+  const miss = data.classes.reduce((n, c) => n + missOf(c), 0);
+  $('#b-miss').hidden = !miss; $('#b-miss').textContent = miss;
+  const wk = addDays(today(), 7);
+  const open = plan.filter(p => !p.done && fromYmd(p.due) <= wk).length;
+  $('#b-plan').hidden = !open; $('#b-plan').textContent = open;
+  document.querySelectorAll('section[data-view]').forEach(s => s.classList.toggle('on', s.dataset.view === S.tab));
+  document.querySelectorAll('nav.side [data-tab]').forEach(a => { if (a.dataset.tab === S.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (S.tab === 'home') renderHome();
+  if (S.tab === 'grades') renderGrades();
+  if (S.tab === 'assignments') renderAssign();
+  if (S.tab === 'planner') renderPlanner();
+  if (S.tab === 'gpa') renderGpa();
+  if (S.tab === 'attendance') renderAtt();
+  if (S.tab === 'activity') renderAct();
   renderAccount();
+  if (S.cls && dlg.open) renderClass();
   snap();
 }
 function route() {
-  const h = location.hash.slice(1);
-  const t = TABS.includes(h) ? h : 'grades';
-  if (t !== S.tab) S.cls = null;
+  let h = location.hash.slice(1);
+  if (h === 'account') h = 'settings';
+  const t = TABS.includes(h) ? h : 'home';
+  if (t !== S.tab) scrollTo(0, 0);
   S.tab = t;
   render();
 }
@@ -965,13 +1512,14 @@ addEventListener('claude:export', e => {
 function start(saved) {
   S.term = defaultTerm();
   if (saved && saved.S) {
-    Object.assign(S, saved.S);
+    const keep = ['af', 'q', 'sem', 'need', 'examT'];
+    keep.forEach(k => { if (saved.S[k] != null) S[k] = saved.S[k]; });
     if (saved.draft) { $('#p-title').value = saved.draft.t || ''; renderPlanner(); $('#p-class').value = saved.draft.c || ''; if (saved.draft.d) $('#p-date').value = saved.draft.d; $('#p-type').value = saved.draft.y || 'Homework'; $('#p-notes').value = saved.draft.n || ''; }
   }
   $('#aq').value = S.q || '';
+  applyPrefs();
   route();
-  const age = !demo && data.at ? Date.now() - new Date(data.at) : Infinity;
-  if (token && age > 20 * 6e4) runRefresh({ token }, true);
+  if (token && age() > 20 * 6e4) runRefresh({ token }, true);
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseGrades, parseReport, parseWeights } from '../aria.js';
+import { parseGrades, parseReport, parseWeights, parseAttendance } from '../aria.js';
 import { summary, classify, apiOf, ScrapeError } from '../scraper.js';
 // Real snapshot shapes copied from the Plano Skyward pages (with [ref] markers, as the cloud browser printed them)
 const grid = `- main [ref=a]:
@@ -180,4 +180,42 @@ assert.equal(apiOf(new Error("locator.click: Timeout 45000ms exceeded.\nCall log
 assert.equal(new ScrapeError('skyward', 'timeout').message, 'Couldn’t open Skyward: the page took too long to load. Try again in a minute.');
 assert.match(new ScrapeError('grades', 'layout').message, /^Couldn’t read your grades: the page looked different than expected\./);
 assert.equal(new ScrapeError('nonsense', 'nonsense').stage, 'start');
+// Attendance: a rowspan date cell appears only in its first row; later rows borrow it.
+const attSnap = `- main:
+  - heading "Attendance" [level=1]
+  - table:
+    - rowgroup:
+      - row "Date Period Class Code Description":
+        - columnheader "Date"
+        - columnheader "Period"
+        - columnheader "Class"
+        - columnheader "Code"
+        - columnheader "Description"
+    - rowgroup:
+      - row "Tue 12/01/2026 1 ALGEBRA II H PN Parent Note - Ill":
+        - cell "Tue 12/01/2026"
+        - cell "1"
+        - cell "ALGEBRA II H"
+        - cell "PN"
+        - cell "Parent Note - Ill"
+      - row "6 WORLD HISTORY AP PN Parent Note - Ill":
+        - cell "6"
+        - cell "WORLD HISTORY AP"
+        - cell "PN"
+        - cell "Parent Note - Ill"
+      - row "Tue 11/10/2026 1 ALGEBRA II H T Tardy":
+        - cell "Tue 11/10/2026"
+        - cell "1"
+        - cell "ALGEBRA II H"
+        - cell "T"
+        - cell "Tardy"`;
+const att = parseAttendance(attSnap);
+assert.deepEqual(att.heads, ['Date', 'Period', 'Class', 'Code', 'Description']);
+assert.equal(att.rows.length, 3);
+assert.deepEqual(att.rows[1], ['Tue 12/01/2026', '6', 'WORLD HISTORY AP', 'PN', 'Parent Note - Ill']);
+assert.equal(att.rows[2][4], 'Tardy');
+assert.equal(parseAttendance('- main:\n  - paragraph: No attendance records found.').empty, true);
+assert.equal(parseAttendance('- main:\n  - paragraph: Loading').empty, false);
+const da = JSON.stringify(summary(attSnap));
+for (const secret of ['ALGEBRA', 'Parent Note', '12/01']) assert.ok(!da.includes(secret), 'attendance diag leaks ' + secret);
 console.log('aria tests passed');

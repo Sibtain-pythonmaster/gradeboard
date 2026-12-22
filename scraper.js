@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { parseGrades, parseReport, parseWeights, parseTree, find, walk, clean } from './aria.js';
+import { parseGrades, parseReport, parseWeights, parseAttendance, parseTree, find, walk, clean } from './aria.js';
 
 export class AuthError extends Error {}
 
@@ -44,6 +44,8 @@ export const apiOf = e => { const m = String(e && e.message || '').match(/^([a-z
 const LAUNCHPAD = process.env.GB_LAUNCHPAD || 'https://launchpad.classlink.com/pisd';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const PARALLEL = Number(process.env.GB_PARALLEL || 3);
+const ATTENDANCE = process.env.GB_ATTENDANCE !== '0';
+const ATT_MS = 30000;
 const num = s => { const m = String(s || '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const isDetailPeriod = l => /^(NW|Q|T|PR)\d/i.test(l);
@@ -151,6 +153,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     sky = await popup;
     go('skyward', 'waiting for the Skyward home page');
     await sky.waitForURL(/PlanoISDTXSky\/Home/i, { timeout: 90000 });
+    const homeUrl = sky.url();
 
     say('Opening Student Grades', 50);
     go('gradesPage', 'clicking Student Grades');
@@ -185,8 +188,9 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }))
       };
     });
-    const strip = () => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
-      classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _idx, _row, ...t }) => t) })) });
+    const strip = att => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
+      classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _idx, _row, ...t }) => t) })),
+      ...(att ? { att } : {}) });
     partial(strip());
     say('Got your grades', 66);
 
@@ -198,12 +202,16 @@ export async function scrape(username, password, { step = () => {}, partial = ()
 
     const TOTAL = jobs.length;
     let done = 0, failed = 0, lock = Promise.resolve();
-    const openReport = async t => {
+    /* A new tab is matched to the click that opened it by waiting for the context's next
+       page, so only one tab may open at a time. */
+    const locked = async fn => {
       let release;
       const prev = lock;
       lock = new Promise(r => { release = r; });
       await prev;
-      try {
+      try { return await fn(); } finally { release(); }
+    };
+    const openReport = t => locked(async () => {
         const r = t._row;
         const row = sky.getByRole('row')
           .filter({ has: sky.getByRole('button', { name: new RegExp('^\\s*' + esc(r.name) + '\\s*' + esc(r.sub)) }) })
@@ -212,8 +220,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         const pop = ctx.waitForEvent('page', { timeout: 30000 });
         await link.click();
         return await pop;
-      } finally { release(); }
-    };
+    });
     const work = async () => {
       for (;;) {
         const job = jobs.shift();
@@ -252,14 +259,61 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }
       }
     };
+    /* Attendance is extra: it runs beside the progress reports, never fails the refresh,
+       and gives up after ATT_MS. */
+    const attendance = async () => {
+      const ta = Date.now();
+      let ap = null, astep = 'opening Skyward home in a new tab', timer = null;
+      const run = (async () => {
+        ap = await locked(() => ctx.newPage());
+        await ap.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
+        astep = 'finding the Attendance link';
+        const link = ap.getByRole('link', { name: /attendance/i }).first();
+        await link.waitFor({ timeout: 10000 });
+        astep = 'opening Attendance';
+        const tab = await locked(async () => {
+          const pop = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
+          await link.click({ timeout: 5000 });
+          return pop;
+        });
+        if (tab) { await ap.close().catch(() => {}); ap = tab; }
+        astep = 'reading the attendance table';
+        let att = { heads: null, rows: [], empty: false };
+        for (let i = 0; i < 16; i++) {
+          await ap.waitForTimeout(750);
+          att = parseAttendance(await snapOf(ap, 4000));
+          if (att.rows.length || att.empty) break;
+        }
+        if (!att.rows.length && !att.empty) throw Object.assign(new Error('layout'), { layout: true });
+        return att;
+      })();
+      run.catch(() => {});
+      const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
+      try {
+        const att = await Promise.race([run, cap]);
+        console.log('attendance ok ' + JSON.stringify({ rows: att.rows.length, secs: Math.round((Date.now() - ta) / 100) / 10 }));
+        return att;
+      } catch (e) {
+        /* Same rule as report failures: never log e.message. */
+        const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
+        info.diag = await diagOf(ap).catch(() => null);
+        console.error('attendance skipped ' + JSON.stringify(info));
+        return { err: true, heads: null, rows: [] };
+      } finally {
+        clearTimeout(timer);
+        if (ap) await ap.close().catch(() => {});
+      }
+    };
+    const attP = ATTENDANCE && homeUrl ? attendance() : Promise.resolve(null);
     if (jobs.length) {
       go('details', 'reading progress reports');
       say('Reading assignments (0 of ' + jobs.length + ')', 66);
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
     }
+    const att = await attP;
     say('Done', 100);
     console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL }));
-    return strip();
+    return strip(att);
   } catch (e) {
     if (e instanceof AuthError) { console.log('scrape stopped: wrong username or password (' + secs() + 's)'); throw e; }
     const err = e instanceof ScrapeError ? e : new ScrapeError(stage, classify(e));

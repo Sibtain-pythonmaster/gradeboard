@@ -139,3 +139,29 @@ export function parseWeights(text) {
   }
   return out;
 }
+
+const DAYISH = /\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/;
+/* Attendance page → { heads, rows, empty }. Rows are plain cell text. A date cell that spans
+   several rows (rowspan) shows up only in the first one, so shorter rows borrow the leading
+   cells of the row above. */
+export function parseAttendance(text) {
+  const tree = parseTree(text);
+  const rows = rowsOf(tree).map(r => r.cells.map(c => c.text.slice(0, 80)));
+  const heads = rows.find(t => t.length >= 2 && t.some(x => /^date\b/i.test(x)) && !t.some(x => DAYISH.test(x))) || null;
+  const out = [];
+  let prev = null;
+  for (let t of rows) {
+    if (t === heads || heads && t.join('|') === heads.join('|')) continue;
+    const dated = t.some(x => DAYISH.test(x));
+    if (!dated) {
+      if (!prev || !heads || !t.length || t.length >= heads.length) continue;
+      t = prev.slice(0, heads.length - t.length).concat(t);
+    }
+    out.push(t);
+    prev = t;
+    if (out.length >= 400) break;
+  }
+  let empty = false;
+  if (!out.length) walk(tree, n => { if (/no (attendance|records|absences|data)|nothing to (show|display)/i.test(n.name)) empty = true; });
+  return { heads, rows: out, empty };
+}

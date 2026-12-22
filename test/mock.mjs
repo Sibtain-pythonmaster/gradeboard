@@ -10,7 +10,13 @@ const R = {
   '/adfs/ls/idpinitiatedsignon.aspx': page(`<input id="userNameInput"><input id="passwordInput" type="password"><span id="submitButton" role="button" onclick="setTimeout(()=>{if(passwordInput.value==='good'&&/^Test\\./.test(userNameInput.value)){localStorage.mode=userNameInput.value;location='/myapps.classlink.com/home'}else errorText.textContent='Incorrect user ID or password.'},300)">Sign in</span><span id="errorText"></span>`),
   '/myapps.classlink.com/home': page(`<input role="combobox" aria-label="Search All Apps" oninput="lb.hidden=!/sky/i.test(this.value)||localStorage.mode==='Test.NoSkyward'"><div role="listbox" id="lb" hidden><div role="option" onclick="window.open('/PlanoISDTXSkySTS/SSO');">Skyward</div></div>`),
   '/PlanoISDTXSkySTS/SSO': page(`<script>setTimeout(()=>location='/PlanoISDTXSky/Home/StudentAccess/Home?p=1',400)</script>Redirecting`),
-  '/PlanoISDTXSky/Home/StudentAccess/Home': page(`<main><a href="javascript:void(0)" onclick="location='/PlanoISDTXSky/Grading/StudentSection/StudentAccess?w=1'">Student Grades</a></main>`),
+  '/PlanoISDTXSky/Home/StudentAccess/Home': page(`<main><a href="javascript:void(0)" onclick="location='/PlanoISDTXSky/Grading/StudentSection/StudentAccess?w=1'">Student Grades</a> <a href="/PlanoISDTXSky/Attendance/StudentAccess?a=1">Attendance</a></main>`),
+  // Attendance: the date cell spans its day's rows, like a rowspan table.
+  '/PlanoISDTXSky/Attendance/StudentAccess': page(`<main><h1>Attendance</h1><table><thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th><th>Description</th></tr></thead><tbody>
+<tr><td rowspan="2">Tue 12/01/2026</td><td>1</td><td>ALGEBRA II H</td><td>PN</td><td>Parent Note - Ill</td></tr>
+<tr><td>6</td><td>WORLD HISTORY AP</td><td>PN</td><td>Parent Note - Ill</td></tr>
+<tr><td>Tue 11/10/2026</td><td>1</td><td>ALGEBRA II H</td><td>T</td><td>Tardy</td></tr>
+</tbody></table></main>`),
   '/PlanoISDTXSky/Grading/StudentSection/StudentAccess': page(`<main id="m"></main><script>setTimeout(()=>{if(localStorage.mode==='Test.NoGrades'){m.innerHTML='<p>Grades are unavailable right now.</p>';return}m.innerHTML=\`<table><thead><tr><th>Class</th><th>Missing Assignments</th>${H.map(h=>`<th>${h}</th>`).join('')}</tr></thead></table><table><tbody>${classes.map(([n,p,v],ci)=>`<tr><td><button><span>${n}</span><span>${p}</span></button></td><td>${ci==2?'1':B}</td>${v.map((x,i)=>gc(x,ci,H[i])).join('')}</tr>`).join('')}</tbody></table>\`},700)</script>`),
 };
 const report = (c, p) => page(`<main><div><span>CLASS ${c}</span><a href="#">M Teacher${c}</a><span>Period 1 - Year</span><span>${p}</span><span>10/19/2026-12/18/2026</span><span>95</span><span>94.85 %</span><button onclick="d.hidden=false">Calculations</button></div>
