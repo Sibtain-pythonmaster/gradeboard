@@ -6,7 +6,8 @@ const classes = [['ALGEBRA II H','Period 1 - Year',['91','95','75','90','','',''
 // Test.User / good signs in. Test.NoSkyward hides Skyward in the app list; Test.NoGrades gets a grades page with no table.
 const page = (b, t='x') => `<!doctype html><html><head><title>${t}</title></head><body>${b}</body></html>`;
 const R = {
-  '/pisd': page(`<button onclick="location='/adfs/ls/idpinitiatedsignon.aspx'">PISD Network Login</button>`),
+  // Like the real ClassLink page, the button only works once a script hooks it up, a moment after load.
+  '/pisd': page(`<button id="saml" type="submit">PISD Network Login</button><script>setTimeout(()=>saml.addEventListener('click',()=>{location='/adfs/ls/idpinitiatedsignon.aspx'}),1500)</script>`),
   '/adfs/ls/idpinitiatedsignon.aspx': page(`<input id="userNameInput"><input id="passwordInput" type="password"><span id="submitButton" role="button" onclick="setTimeout(()=>{if(passwordInput.value==='good'&&/^Test\\./.test(userNameInput.value)){localStorage.mode=userNameInput.value;location='/myapps.classlink.com/home'}else errorText.textContent='Incorrect user ID or password.'},300)">Sign in</span><span id="errorText"></span>`),
   '/myapps.classlink.com/home': page(`<input role="combobox" aria-label="Search All Apps" oninput="lb.hidden=!/sky/i.test(this.value)||localStorage.mode==='Test.NoSkyward'"><div role="listbox" id="lb" hidden><div role="option" onclick="window.open('/PlanoISDTXSkySTS/SSO');">Skyward</div></div>`),
   '/PlanoISDTXSkySTS/SSO': page(`<script>setTimeout(()=>location='/PlanoISDTXSky/Home/StudentAccess/Home?p=1',400)</script>Redirecting`),

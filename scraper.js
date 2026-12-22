@@ -114,11 +114,24 @@ export async function scrape(username, password, { step = () => {}, partial = ()
 
     say('Opening Webdesk', 6);
     go('webdesk', 'loading the Webdesk launchpad');
-    await page.goto(LAUNCHPAD, { waitUntil: 'domcontentloaded' });
+    await page.goto(LAUNCHPAD, { waitUntil: 'load' });
+    /* ClassLink's button has no action of its own: a script hooks it up after the page loads.
+       On a slow server a click that lands before that does nothing, so let the scripts settle,
+       then click again while the page still hasn't left the launchpad. */
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     go('webdesk', 'clicking PISD Network Login');
-    await page.getByRole('button', { name: /PISD Network Login/i }).click();
-    go('webdesk', 'waiting for the Plano sign-in page');
-    await page.waitForURL(/adfs|dirsync\.pisd\.edu/i);
+    const login = page.getByRole('button', { name: /PISD Network Login/i });
+    await login.waitFor();
+    const PLANO = /adfs|dirsync\.pisd\.edu/i;
+    const onLaunchpad = () => { try { return new URL(page.url()).host === new URL(LAUNCHPAD).host; } catch { return false; } };
+    let reached = false;
+    for (let i = 0; i < 4 && !reached; i++) {
+      go('webdesk', i ? 'clicking PISD Network Login again' : 'clicking PISD Network Login');
+      if (onLaunchpad()) await login.click({ timeout: 10000 }).catch(() => {});
+      go('webdesk', 'waiting for the Plano sign-in page');
+      reached = await page.waitForURL(PLANO, { timeout: [6000, 8000, 10000, 25000][i] }).then(() => true, () => false);
+    }
+    if (!reached) await page.waitForURL(PLANO, { timeout: 1 });
 
     say('Signing in to Plano ISD', 14);
     go('signin', 'waiting for the sign-in boxes');
