@@ -83,7 +83,7 @@ app.use((req, res, next) => {
 app.post('/api/refresh', (req, res) => {
   const ip = req.ip || 'x';
   if (limited('ip:' + ip, 12, 10 * 6e4)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes and try again.' });
-  let { username, password, remember, token, details } = req.body || {};
+  let { username, password, remember, token, details, history } = req.body || {};
   let fromToken = false;
   if (token) {
     const o = open(token);
@@ -104,7 +104,7 @@ app.post('/api/refresh', (req, res) => {
     made: Date.now(), state,
     run: async () => {
       try {
-        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; }, details: details === 'all' ? 'all' : 'current' });
+        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; }, details: details === 'all' ? 'all' : 'current', history: history === true });
         badLogins.delete(uk);
         state.data = data; state.partial = null; state.pct = 100;
         if (remember && !fromToken) state.token = seal({ u: username, p: password, t: Date.now() });

@@ -165,3 +165,75 @@ export function parseAttendance(text) {
   if (!out.length) walk(tree, n => { if (/no (attendance|records|absences|data)|nothing to (show|display)/i.test(n.name)) empty = true; });
   return { heads, rows: out, empty };
 }
+
+const YEAR = /\b((?:19|20)\d\d)\s*[-–\/]\s*((?:19|20)?\d\d)\b/;
+const isHead = r => r.kids.some(k => k.role === 'columnheader') && !r.kids.some(k => k.role === 'cell' || k.role === 'gridcell');
+/* Any page of tables → [{ title, heads, rows }] in page order. title is the nearest heading or
+   school-year text above the table. A header-only table followed by a table without headers
+   (Skyward splits some grids that way) counts as one table. Cell text is cut to `max`. */
+export function parseTables(text, max = 120) {
+  const tree = parseTree(text);
+  const out = [];
+  let title = '';
+  const visit = n => {
+    if (n.role === 'table' || n.role === 'grid') {
+      const rows = find(n, x => x.role === 'row');
+      let heads = null;
+      const body = [];
+      rows.forEach(r => {
+        const cells = r.kids.filter(k => CELL(k.role)).map(c => clean(nameOf(c)).slice(0, max));
+        if (!cells.length || cells.every(c => !c)) return;
+        if (!heads && isHead(r)) heads = cells; else body.push(cells);
+      });
+      const prev = out[out.length - 1];
+      /* Some pages mark header cells as plain cells: a first row of short labels, with no dates
+         or numbers, followed by other rows, is the header. */
+      if (!heads && body.length > 1 && !(prev && !prev.rows.length && prev.heads) && body[0].every(c => c.length <= 40 && !DAYISH.test(c) && !/^[\d.%\s\/-]+$/.test(c))) heads = body.shift();
+      if (!heads && prev && !prev.rows.length && prev.heads) prev.rows = body;
+      else if (heads || body.length) out.push({ title, heads, rows: body.slice(0, 400) });
+      return;
+    }
+    const nm = clean(n.name);
+    if (n.role === 'heading' && nm) title = nm.slice(0, 120);
+    else if (nm && YEAR.test(nm) && nm.length <= 120 && !n.kids.length) title = nm;
+    n.kids.forEach(visit);
+  };
+  visit(tree);
+  return out;
+}
+const COURSE = /course|class|description|subject|section/i;
+/* Academic history page → { years: [{ year, title, heads, rows }], empty }. A table belongs to
+   the school year in its title, or each row to the year in a "Year" column. */
+export function parseHistory(text) {
+  const years = [];
+  const add = (year, title, heads, row) => {
+    let y = years.find(x => x.year === year && x.title === title);
+    if (!y) years.push(y = { year, title, heads, rows: [] });
+    y.rows.push(row);
+  };
+  for (const t of parseTables(text)) {
+    if (!t.heads || !t.heads.some(h => COURSE.test(h))) continue;
+    const yi = t.heads.findIndex(h => /^(school )?year$/i.test(h));
+    const tm = t.title.match(YEAR);
+    t.rows.forEach(r => {
+      const ym = yi >= 0 ? String(r[yi] || '').match(YEAR) : null;
+      const m = ym || tm;
+      const year = m ? m[1] + '-' + (m[2].length === 2 ? m[1].slice(0, 2) + m[2] : m[2]) : '';
+      if (r.some(c => c)) add(year, t.title, t.heads, r);
+    });
+  }
+  let empty = false;
+  if (!years.length) walk(parseTree(text), n => { if (/no (academic )?history|no (records|courses|grades)|nothing to (show|display)/i.test(n.name)) empty = true; });
+  return { years: years.slice(0, 12), empty };
+}
+/* Messages page → { heads, rows, empty }. Prefers a table with From/Subject/Date columns;
+   otherwise each list item becomes a one-cell row. */
+export function parseMessages(text) {
+  const t = parseTables(text, 400).find(x => x.heads && x.heads.some(h => /from|sender|subject|message|title|teacher/i.test(h)));
+  if (t) return { heads: t.heads, rows: t.rows.slice(0, 100), empty: false };
+  const tree = parseTree(text);
+  const rows = find(tree, n => n.role === 'listitem' || n.role === 'article').map(n => [clean(nameOf(n)).slice(0, 400)]).filter(r => r[0] && DAYISH.test(r[0]));
+  let empty = false;
+  if (!rows.length) walk(tree, n => { if (/no (new )?messages|inbox is empty|nothing to (show|display)/i.test(n.name)) empty = true; });
+  return { heads: rows.length ? ['Message'] : null, rows: rows.slice(0, 100), empty };
+}

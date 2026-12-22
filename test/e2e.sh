@@ -21,16 +21,18 @@ poll() {  # prints the finished job's JSON; step labels go to stderr
 run() { poll "$(start "$1")"; }
 
 echo "1. Sign in as Test.User"
-R=$(run '{"username":"Test.User","password":"good","remember":true}' 2>"$T/steps")
+R=$(run '{"username":"Test.User","password":"good","remember":true,"history":true}' 2>"$T/steps")
 echo "  steps: $(awk '!seen[$0]++' "$T/steps" | tr '\n' '|')"
 echo "$R" | js 'if(j.error)return console.log("  error:",j.error);const d=j.data;console.log("  periods",d.periods.join(","));d.classes.forEach(c=>console.log("  ",c.name,"|",c.period,c.time,"|",c.teacher,"| missing",c.missing,"|",c.terms.map(t=>t.label+"="+t.pct+(t.asg.length?"("+t.asg.length+" asg, w="+t.cats.map(k=>k.weight).join("/")+")":"")).join(" ")))'
 check "3 classes, assignments for the 2 graded ones, weights 60/40, token issued" "$(echo "$R" | js 'const c=(j.data||{}).classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&j.token&&c.length===3&&a.length===2?"y":"n")')"
 check "attendance read: 3 entries with headers, rowspan date filled down" "$(echo "$R" | js 'const a=(j.data||{}).att||{};const r=a.rows||[];process.stdout.write(r.length===3&&(a.heads||[]).includes("Code")&&/12\/01\/2026/.test((r[1]||[])[0]||"")?"y":"n")')"
+check "messages read: 2 with From/Subject/Date" "$(echo "$R" | js 'const m=(j.data||{}).msgs||{};process.stdout.write((m.rows||[]).length===2&&(m.heads||[]).includes("Subject")?"y":"n")')"
+check "history read: 2 school years, 4 and 1 courses" "$(echo "$R" | js 'const h=(j.data||{}).hist||{};const y=h.years||[];process.stdout.write(y.length===2&&y[0].year==="2025-2026"&&y[0].rows.length===4&&y[1].rows.length===1?"y":"n")')"
 TOK=$(echo "$R" | js 'process.stdout.write(j.token||"")')
 
 echo "2. Refresh with the remember-me token"
 R=$(run "{\"token\":\"$TOK\"}" 2>/dev/null)
-check "token refresh returns 3 classes" "$(echo "$R" | js 'process.stdout.write(!j.error&&((j.data||{}).classes||[]).length===3?"y":"n")')"
+check "token refresh returns 3 classes, skips history when not asked" "$(echo "$R" | js 'const d=j.data||{};process.stdout.write(!j.error&&(d.classes||[]).length===3&&!d.hist&&d.msgs?"y":"n")')"
 
 echo "3. Skyward missing from the app list (waits out a 45 s timeout)"
 R=$(run '{"username":"Test.NoSkyward","password":"good"}' 2>/dev/null)

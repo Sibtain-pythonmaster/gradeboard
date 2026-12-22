@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseGrades, parseReport, parseWeights, parseAttendance } from '../aria.js';
+import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages } from '../aria.js';
 import { summary, classify, apiOf, ScrapeError } from '../scraper.js';
 // Real snapshot shapes copied from the Plano Skyward pages (with [ref] markers, as the cloud browser printed them)
 const grid = `- main [ref=a]:
@@ -218,4 +218,69 @@ assert.equal(parseAttendance('- main:\n  - paragraph: No attendance records foun
 assert.equal(parseAttendance('- main:\n  - paragraph: Loading').empty, false);
 const da = JSON.stringify(summary(attSnap));
 for (const secret of ['ALGEBRA', 'Parent Note', '12/01']) assert.ok(!da.includes(secret), 'attendance diag leaks ' + secret);
+// Academic history: one table per school year under a heading; the year comes from the heading.
+const histSnap = `- main:
+  - heading "Academic History" [level=1]
+  - heading "2025-2026 Grade 9" [level=2]
+  - table:
+    - rowgroup:
+      - row "Course S1 S2 Credits":
+        - columnheader "Course"
+        - columnheader "S1"
+        - columnheader "S2"
+        - columnheader "Credits"
+    - rowgroup:
+      - row "ENGLISH 1 H 94 96 1.0":
+        - cell "ENGLISH 1 H"
+        - cell "94"
+        - cell "96"
+        - cell "1.0"
+      - row "GEOMETRY H 91 89 1.0":
+        - cell "GEOMETRY H"
+        - cell "91"
+        - cell "89"
+        - cell "1.0"
+  - heading "2024-2025 Grade 8" [level=2]
+  - table:
+    - rowgroup:
+      - row "Course S1 S2 Credits":
+        - columnheader "Course"
+        - columnheader "S1"
+        - columnheader "S2"
+        - columnheader "Credits"
+    - rowgroup:
+      - row "ALGEBRA 1 H 97 95 1.0":
+        - cell "ALGEBRA 1 H"
+        - cell "97"
+        - cell "95"
+        - cell "1.0"`;
+const hist = parseHistory(histSnap);
+assert.deepEqual(hist.years.map(y => [y.year, y.title, y.rows.length]), [['2025-2026', '2025-2026 Grade 9', 2], ['2024-2025', '2024-2025 Grade 8', 1]]);
+assert.deepEqual(hist.years[0].heads, ['Course', 'S1', 'S2', 'Credits']);
+assert.deepEqual(hist.years[0].rows[1], ['GEOMETRY H', '91', '89', '1.0']);
+// A single table with a Year column splits by row; a short year like 2023-24 is widened.
+const hy = parseHistory('- table:\n  - row "Year Course Grade":\n    - columnheader "Year"\n    - columnheader "Course"\n    - columnheader "Grade"\n  - row "2023-24 SPANISH 1 90":\n    - cell "2023-24"\n    - cell "SPANISH 1"\n    - cell "90"');
+assert.deepEqual(hy.years.map(y => [y.year, y.rows.length]), [['2023-2024', 1]]);
+assert.equal(parseHistory('- main:\n  - paragraph: No academic history found.').empty, true);
+// Messages: a From/Subject/Date table.
+const msgSnap = `- main:
+  - heading "Messages" [level=1]
+  - table:
+    - row "From Subject Date Message":
+      - columnheader "From"
+      - columnheader "Subject"
+      - columnheader "Date"
+      - columnheader "Message"
+    - row "M Teacher0 Unit 4 test moved 12/15/2026 Bring a calculator.":
+      - cell "M Teacher0"
+      - cell "Unit 4 test moved"
+      - cell "12/15/2026"
+      - cell "Bring a calculator."`;
+const msg = parseMessages(msgSnap);
+assert.deepEqual(msg.heads, ['From', 'Subject', 'Date', 'Message']);
+assert.deepEqual(msg.rows, [['M Teacher0', 'Unit 4 test moved', '12/15/2026', 'Bring a calculator.']]);
+assert.deepEqual(parseMessages('- list:\n  - listitem: Ms Lee 12/03/2026 Field trip forms due').rows, [['Ms Lee 12/03/2026 Field trip forms due']]);
+assert.equal(parseMessages('- main:\n  - paragraph: You have no messages.').empty, true);
+const dm = JSON.stringify(summary(msgSnap)) + JSON.stringify(summary(histSnap));
+for (const secret of ['Teacher0', 'calculator', 'ENGLISH', 'GEOMETRY', '2025-2026 Grade 9']) assert.ok(!dm.includes(secret), 'extras diag leaks ' + secret);
 console.log('aria tests passed');

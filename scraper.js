@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { parseGrades, parseReport, parseWeights, parseAttendance, parseTree, find, walk, clean } from './aria.js';
+import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages, parseTree, find, walk, clean } from './aria.js';
 
 export class AuthError extends Error {}
 
@@ -45,6 +45,8 @@ const LAUNCHPAD = process.env.GB_LAUNCHPAD || 'https://launchpad.classlink.com/p
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const PARALLEL = Number(process.env.GB_PARALLEL || 3);
 const ATTENDANCE = process.env.GB_ATTENDANCE !== '0';
+const MESSAGES = process.env.GB_MESSAGES !== '0';
+const HISTORY = process.env.GB_HISTORY !== '0';
 const ATT_MS = 30000;
 const num = s => { const m = String(s || '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -93,7 +95,7 @@ async function diagOf(p) {
   return { ...summary(await snapOf(p)), frames: p.frames().length };
 }
 
-export async function scrape(username, password, { step = () => {}, partial = () => {}, details = 'current' } = {}) {
+export async function scrape(username, password, { step = () => {}, partial = () => {}, details = 'current', history = false } = {}) {
   const t0 = Date.now();
   const secs = () => Math.round((Date.now() - t0) / 100) / 10;
   /* stage = which STAGES entry a failure belongs to; at = the exact sub-step, for the log. */
@@ -188,9 +190,9 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }))
       };
     });
-    const strip = att => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
+    const strip = (ex = {}) => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
       classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _idx, _row, ...t }) => t) })),
-      ...(att ? { att } : {}) });
+      ...(ex.att ? { att: ex.att } : {}), ...(ex.msgs ? { msgs: ex.msgs } : {}), ...(ex.hist ? { hist: ex.hist } : {}) });
     partial(strip());
     say('Got your grades', 66);
 
@@ -259,61 +261,72 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         }
       }
     };
-    /* Attendance is extra: it runs beside the progress reports, never fails the refresh,
-       and gives up after ATT_MS. */
-    const attendance = async () => {
+    /* Attendance, messages and past years are extras: they run one after another beside the
+       progress reports, never fail the refresh, and each gives up after ATT_MS. */
+    const extra = async (name, links, parse, has, fail) => {
       const ta = Date.now();
       let ap = null, astep = 'opening Skyward home in a new tab', timer = null;
       const run = (async () => {
         ap = await locked(() => ctx.newPage());
         await ap.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        astep = 'finding the Attendance link';
-        const link = ap.getByRole('link', { name: /attendance/i }).first();
-        await link.waitFor({ timeout: 10000 });
-        astep = 'opening Attendance';
+        astep = 'finding the ' + name + ' link';
+        let link = null;
+        for (let i = 0; i < 20 && !link; i++) {
+          for (const re of links) { const l = ap.getByRole('link', { name: re }).first(); if (await l.count()) { link = l; break; } }
+          if (!link) await ap.waitForTimeout(500);
+        }
+        if (!link) throw Object.assign(new Error('layout'), { layout: true });
+        astep = 'opening ' + name;
         const tab = await locked(async () => {
           const pop = ctx.waitForEvent('page', { timeout: 4000 }).catch(() => null);
           await link.click({ timeout: 5000 });
           return pop;
         });
         if (tab) { await ap.close().catch(() => {}); ap = tab; }
-        astep = 'reading the attendance table';
-        let att = { heads: null, rows: [], empty: false };
+        astep = 'reading ' + name;
+        let out = null;
         for (let i = 0; i < 16; i++) {
           await ap.waitForTimeout(750);
-          att = parseAttendance(await snapOf(ap, 4000));
-          if (att.rows.length || att.empty) break;
+          out = parse(await snapOf(ap, 4000));
+          if (has(out) || out.empty) break;
         }
-        if (!att.rows.length && !att.empty) throw Object.assign(new Error('layout'), { layout: true });
-        return att;
+        if (!has(out) && !out.empty) throw Object.assign(new Error('layout'), { layout: true });
+        return out;
       })();
       run.catch(() => {});
       const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
       try {
-        const att = await Promise.race([run, cap]);
-        console.log('attendance ok ' + JSON.stringify({ rows: att.rows.length, secs: Math.round((Date.now() - ta) / 100) / 10 }));
-        return att;
+        const out = await Promise.race([run, cap]);
+        console.log(name + ' ok ' + JSON.stringify({ rows: has(out), secs: Math.round((Date.now() - ta) / 100) / 10 }));
+        return out;
       } catch (e) {
         /* Same rule as report failures: never log e.message. */
         const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
         info.diag = await diagOf(ap).catch(() => null);
-        console.error('attendance skipped ' + JSON.stringify(info));
-        return { err: true, heads: null, rows: [] };
+        console.error(name + ' skipped ' + JSON.stringify(info));
+        return fail;
       } finally {
         clearTimeout(timer);
         if (ap) await ap.close().catch(() => {});
       }
     };
-    const attP = ATTENDANCE && homeUrl ? attendance() : Promise.resolve(null);
+    const extrasP = (async () => {
+      const ex = {};
+      if (!homeUrl) return ex;
+      if (ATTENDANCE) ex.att = await extra('attendance', [/attendance/i], parseAttendance, x => x.rows.length, { err: true, heads: null, rows: [] });
+      if (MESSAGES) ex.msgs = await extra('messages', [/^\s*(my )?(messages?|message center|inbox)\s*$/i, /message/i], parseMessages, x => x.rows.length, { err: true, heads: null, rows: [] });
+      if (HISTORY && history) ex.hist = await extra('history', [/academic history|course history|grade history|historical grades|transcript/i], parseHistory, x => x.years.reduce((n, y) => n + y.rows.length, 0), { err: true, years: [] });
+      return ex;
+    })();
     if (jobs.length) {
       go('details', 'reading progress reports');
       say('Reading assignments (0 of ' + jobs.length + ')', 66);
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
     }
-    const att = await attP;
+    const ex = await extrasP;
     say('Done', 100);
     console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL }));
-    return strip(att);
+    return strip(ex);
   } catch (e) {
     if (e instanceof AuthError) { console.log('scrape stopped: wrong username or password (' + secs() + 's)'); throw e; }
     const err = e instanceof ScrapeError ? e : new ScrapeError(stage, classify(e));

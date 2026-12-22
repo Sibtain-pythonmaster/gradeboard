@@ -10,7 +10,18 @@ const R = {
   '/adfs/ls/idpinitiatedsignon.aspx': page(`<input id="userNameInput"><input id="passwordInput" type="password"><span id="submitButton" role="button" onclick="setTimeout(()=>{if(passwordInput.value==='good'&&/^Test\\./.test(userNameInput.value)){localStorage.mode=userNameInput.value;location='/myapps.classlink.com/home'}else errorText.textContent='Incorrect user ID or password.'},300)">Sign in</span><span id="errorText"></span>`),
   '/myapps.classlink.com/home': page(`<input role="combobox" aria-label="Search All Apps" oninput="lb.hidden=!/sky/i.test(this.value)||localStorage.mode==='Test.NoSkyward'"><div role="listbox" id="lb" hidden><div role="option" onclick="window.open('/PlanoISDTXSkySTS/SSO');">Skyward</div></div>`),
   '/PlanoISDTXSkySTS/SSO': page(`<script>setTimeout(()=>location='/PlanoISDTXSky/Home/StudentAccess/Home?p=1',400)</script>Redirecting`),
-  '/PlanoISDTXSky/Home/StudentAccess/Home': page(`<main><a href="javascript:void(0)" onclick="location='/PlanoISDTXSky/Grading/StudentSection/StudentAccess?w=1'">Student Grades</a> <a href="/PlanoISDTXSky/Attendance/StudentAccess?a=1">Attendance</a></main>`),
+  '/PlanoISDTXSky/Home/StudentAccess/Home': page(`<main><a href="javascript:void(0)" onclick="location='/PlanoISDTXSky/Grading/StudentSection/StudentAccess?w=1'">Student Grades</a> <a href="/PlanoISDTXSky/Attendance/StudentAccess?a=1">Attendance</a> <a href="/PlanoISDTXSky/Messages/StudentAccess?m=1">Messages</a> <a href="/PlanoISDTXSky/AcademicHistory/StudentAccess?h=1">Academic History</a></main>`),
+  // Messages: one table, newest first.
+  '/PlanoISDTXSky/Messages/StudentAccess': page(`<main><h1>Messages</h1><table><thead><tr><th>From</th><th>Subject</th><th>Date</th><th>Message</th></tr></thead><tbody>
+<tr><td>M Teacher0</td><td>Unit 4 test moved</td><td>12/15/2026</td><td>The Unit 4 test is now on Friday. Bring a calculator.</td></tr>
+<tr><td>Teacher2, W</td><td>DBQ feedback</td><td>12/02/2026</td><td>Comments are posted on your DBQ.</td></tr>
+</tbody></table></main>`),
+  // Academic history: one table per school year under a heading.
+  '/PlanoISDTXSky/AcademicHistory/StudentAccess': page(`<main><h1>Academic History</h1><h2>2025-2026 Grade 9</h2><table><thead><tr><th>Course</th><th>S1</th><th>S2</th><th>Credits</th></tr></thead><tbody>
+<tr><td>ENGLISH 1 H</td><td>94</td><td>96</td><td>1.0</td></tr><tr><td>GEOMETRY H</td><td>91</td><td>89</td><td>1.0</td></tr><tr><td>BIOLOGY H</td><td>88</td><td>92</td><td>1.0</td></tr><tr><td>PE 1</td><td>100</td><td>100</td><td>1.0</td></tr>
+</tbody></table><h2>2024-2025 Grade 8</h2><table><thead><tr><th>Course</th><th>S1</th><th>S2</th><th>Credits</th></tr></thead><tbody>
+<tr><td>ALGEBRA 1 H</td><td>97</td><td>95</td><td>1.0</td></tr>
+</tbody></table></main>`),
   // Attendance: the date cell spans its day's rows, like a rowspan table.
   '/PlanoISDTXSky/Attendance/StudentAccess': page(`<main><h1>Attendance</h1><table><thead><tr><th>Date</th><th>Period</th><th>Class</th><th>Code</th><th>Description</th></tr></thead><tbody>
 <tr><td rowspan="2">Tue 12/01/2026</td><td>1</td><td>ALGEBRA II H</td><td>PN</td><td>Parent Note - Ill</td></tr>
