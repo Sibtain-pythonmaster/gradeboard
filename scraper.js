@@ -219,21 +219,6 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     go('gradesPage', 'finding Student Grades');
     const sg = sky.getByRole('link', { name: /Student Grades/i }).first();
     await sg.waitFor();
-    /* Real addresses of the Attendance / Messages / History links, so the extras can open them
-       directly instead of loading Skyward home again. One pass in the page; never logged. */
-    const hrefs = await sky.evaluate(sets => {
-      const out = {}, as = [...document.querySelectorAll('a[href]')];
-      for (const [name, srcs] of Object.entries(sets)) {
-        for (const src of srcs) {
-          const re = new RegExp(src, 'i');
-          const a = as.find(x => re.test((x.textContent || x.getAttribute('aria-label') || '').trim()));
-          if (!a) continue;
-          if (!/^\s*(#|javascript:)/i.test(a.getAttribute('href') || '#')) out[name] = a.href;
-          break;
-        }
-      }
-      return out;
-    }, Object.fromEntries(Object.entries(EXTRA_LINKS).map(([k, v]) => [k, v.map(r => r.source)]))).catch(() => ({}));
     go('gradesPage', 'clicking Student Grades');
     await sg.click();
     go('gradesPage', 'waiting for the Student Grades page');
@@ -371,15 +356,15 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     /* Wait until the box shows something new and stops changing (it may load in steps). */
     const readPanel = async before => {
       let last = null, same = 0, snap = '';
-      for (let i = 0; i < 50; i++) {
+      for (let i = 0; i < 30; i++) {
         snap = await panelSnap();
         if (snap && snap !== before) {
           same = snap === last ? same + 1 : 0;
           last = snap;
           const r = parseReport(snap);
-          if (same >= 1 && (r.asg.length || r.cats.length || same >= 6)) return { rep: r, snap };
+          if (same >= 1 && (r.asg.length || r.cats.length || same >= 4)) return { rep: r, snap };
         }
-        await sky.waitForTimeout(300);
+        await sky.waitForTimeout(500);
       }
       return { rep: null, snap };
     };
@@ -413,7 +398,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
               if (await sky.getByRole('dialog').count().catch(() => 0) > dialogs0) return 'dialog';
               const p = await panelSnap(); if (p && p !== panel0) return 'inline';
             }
-            await sky.waitForTimeout(300);
+            await sky.waitForTimeout(500);
           }
           return opened ? 'tab' : sky.url() !== before ? 'nav' : 'nothing';
         };
@@ -425,7 +410,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           return { page: p, how: 'same tab' };
         };
         await el.click({ timeout: 10000 });
-        let got = await settle(t._link ? 100 : 40);
+        let got = await settle(t._link ? 60 : 30);
         if (got === 'tab') return { page: opened, how: 'tab' };
         if (got === 'nav') return await sameTab();
         if (got === 'inline') {
@@ -456,7 +441,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
           const next = dlg.getByRole('link', { name: REPORT }).or(dlg.getByRole('button', { name: REPORT })).first();
           if (await next.count()) {
             await next.click({ timeout: 10000 });
-            got = await settle(60);
+            got = await settle(40);
             if (got === 'tab') { await closeDlg(); return { page: opened, how: 'pop-up → tab' }; }
             if (got === 'nav') return await sameTab();
           }
@@ -524,13 +509,14 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       }
     };
     /* Attendance, messages and past years are extras: they run one after another in their own
-       tabs beside the progress reports, never fail the refresh, and each gives up after ATT_MS.
-       A page opens directly when Skyward home gave its real address, else through Skyward home
-       as a student would. */
+       tab after the progress reports (the free plan's small CPU is faster doing one thing at a
+       time), never fail the refresh, and each gives up after ATT_MS. Each opens through Skyward
+       home and a click, as a student would: jumping straight to a page's address made Skyward
+       end the session on 12/22. */
     const extra = async (name, parse, has, fail) => {
       const links = EXTRA_LINKS[name];
       const ta = Date.now();
-      let ap = null, astep = 'opening Skyward home in a new tab', timer = null, how = 'home';
+      let ap = null, astep = 'opening Skyward home in a new tab', timer = null;
       const poll = async n => {
         let out = null;
         for (let i = 0; i < n; i++) {
@@ -542,16 +528,6 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       };
       const run = (async () => {
         ap = await ctx.newPage();
-        if (hrefs[name]) {
-          astep = 'opening ' + name + ' directly';
-          how = 'direct';
-          if (await ap.goto(hrefs[name], { waitUntil: 'domcontentloaded', timeout: 20000 }).then(() => true, () => false)) {
-            const out = await poll(14);
-            if (out && (has(out) || out.empty)) return out;
-          }
-          how = 'home';
-          astep = 'opening Skyward home in a new tab';
-        }
         await ap.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
         astep = 'finding the ' + name + ' link';
         let link = null;
@@ -575,11 +551,11 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
       try {
         const out = await Promise.race([run, cap]);
-        console.log(name + ' ok ' + JSON.stringify({ rows: has(out), how, secs: Math.round((Date.now() - ta) / 100) / 10 }));
+        console.log(name + ' ok ' + JSON.stringify({ rows: has(out), secs: Math.round((Date.now() - ta) / 100) / 10 }));
         return out;
       } catch (e) {
         /* Same rule as report failures: never log e.message. */
-        const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e), how };
+        const info = { step: astep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
         info.diag = await diagOf(ap).catch(() => null);
         if (ap && !ap.isClosed() && info.reason === 'layout') info.shape = await snapOf(ap, 4000).then(tableShape).catch(() => null);
         console.error(name + ' skipped ' + JSON.stringify(info));
@@ -589,14 +565,14 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         if (ap) await ap.close().catch(() => {});
       }
     };
-    const extrasP = (async () => {
+    const runExtras = async () => {
       const ex = {};
       if (!homeUrl) return ex;
       if (ATTENDANCE) ex.att = await extra('attendance', parseAttendance, x => x.rows.length, { err: true, heads: null, rows: [] });
       if (MESSAGES) ex.msgs = await extra('messages', parseMessages, x => x.rows.length, { err: true, heads: null, rows: [] });
       if (HISTORY && history) ex.hist = await extra('history', parseHistory, x => x.years.reduce((n, y) => n + y.rows.length, 0), { err: true, years: [] });
       return ex;
-    })();
+    };
     if (jobs.length) {
       go('details', 'reading progress reports');
       say('Reading assignments (0 of ' + jobs.length + ')', 66);
@@ -604,8 +580,9 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
       repMs = Date.now() - r0;
     }
-    go('extras', 'waiting for attendance and messages');
-    const ex = await extrasP;
+    go('extras', 'reading attendance and messages');
+    say('Reading attendance and messages', 98);
+    const ex = await runExtras();
     go('done', '');
     say('Done', 100);
     console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL, how: hows, readSecs: Math.round(repMs / 100) / 10, route: viaSky ? 'skyward' : 'launchpad', stages: times }));

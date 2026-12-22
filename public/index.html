@@ -1521,6 +1521,7 @@ function renderClass() {
       (sb ? '<div class="box"><h3>' + esc(sb.s.name) + ' exam</h3><div class="exrow"><label for="m-exam">Exam score</label><span><input type="number" inputmode="decimal" id="m-exam" placeholder="—" value="' + esc(sb.exam) + '"> %</span></div><div class="semout" id="m-semout">' + semLine(sb) + '</div><div class="small muted" id="m-examneed" style="margin-top:4px">' + esc(sb.need) + '</div></div>' : '') +
     '</div><div class="box asg">' +
       '<div class="ahead2"><h3>Assignments</h3>' + (wiActive ? '<button class="linkbtn" id="wi-reset">Reset</button>' : '') + (real ? '<label class="sw">Try different scores<input type="checkbox" id="wi-tog" role="switch"' + (S.wiOn ? ' checked' : '') + '></label>' : '') + '</div>' +
+      (t.kept ? '<p class="note" style="margin:0 0 10px">Couldn’t update this class’s assignments just now, so these are from your last refresh.</p>' : '') +
       '<div class="alistm">' + (groups || '<p class="muted">' + (t.err ? 'Couldn’t read this class’s assignments last time. Try refreshing.' : 'No assignments loaded for this grading period. Load all grading periods under Settings to see older ones.') + '</p>') + '</div>' +
       (cs.length ? '<div class="mfoot"><button class="btn ghost" id="m-add">+ Add a hypothetical</button><button class="btn ghost" id="m-need">What do I need?</button></div>' : '') +
     '</div></div>' : '<div class="empty">No grades for this class yet.</div>');
@@ -2068,11 +2069,26 @@ $('#a-out').addEventListener('click', e => armed(e.currentTarget, 'Sign out', 'T
 $('#mi-out').addEventListener('click', e => armed(e.currentTarget, 'Sign out', 'Tap again to sign out', signOut));
 
 /* ---------- account & syncing ---------- */
-function acceptData(d) {
+function acceptData(d, early) {
   if (!d || !Array.isArray(d.classes)) return false;
   d.classes.forEach(c => { c.id = String(c.id); c.terms = Array.isArray(c.terms) ? c.terms : []; c.terms.forEach(t => { t.asg = Array.isArray(t.asg) ? t.asg : []; t.cats = Array.isArray(t.cats) ? t.cats : []; }); });
   /* Extras that weren't read this time (or failed) keep the last good copy. */
   const old = data && !data.demo ? data : null;
+  /* So do a class's assignments when its report didn't load (or in the early grades-only
+     result), so one bad refresh never wipes them. */
+  if (old && Array.isArray(old.classes)) d.classes.forEach(c => {
+    const oc = old.classes.find(x => x.id === c.id && x.name === c.name) || old.classes.find(x => x.name === c.name && x.period === c.period);
+    if (!oc) return;
+    if (!c.teacher && oc.teacher) c.teacher = oc.teacher;
+    c.terms.forEach(t => {
+      if (t.asg.length || !(t.err || early)) return;
+      const ot = (oc.terms || []).find(x => x.label === t.label);
+      if (!ot || !(ot.asg || []).length) return;
+      t.asg = ot.asg; if (!t.cats.length) t.cats = ot.cats || [];
+      t.start = t.start || ot.start; t.end = t.end || ot.end;
+      if (t.err) t.kept = true;
+    });
+  });
   ['att', 'msgs', 'hist'].forEach(k => { if ((!d[k] || d[k].err) && old && old[k] && !old[k].err) d[k] = old[k]; });
   if (d.hist && !d.hist.err) d.histAt = old && d.hist === old.hist ? old.histAt : Date.now();
   else if (old && old.histAt) d.histAt = old.histAt;
@@ -2148,7 +2164,7 @@ async function runRefresh(body, quiet) {
       if (s2.step) setBusy(true, s2.step, s2.pct);
       /* The server hands out the remember-me token as soon as the password works. */
       if (s2.token && s2.token !== token) { token = s2.token; ls.set(K.tok, token); }
-      if (s2.partial && acceptData(s2.partial)) {
+      if (s2.partial && acceptData(s2.partial, true)) {
         S.wi = {};
         if (S.tab === 'settings') location.hash = '#home';
         render();
