@@ -15,7 +15,7 @@ const R = {
   // launchpad with a SAML target, so after ADFS ClassLink returns straight to Skyward.
   '/PlanoISDTXSkySTS/Session/Signin': page(`<main><button id="cl" type="submit">Sign In with ClassLink</button></main><script>setTimeout(()=>cl.addEventListener('click',()=>{location='/sso?moduleid=samlidp&samltarget=x&schoolcode=pisd'}),500)</script>`),
   '/sso': page(`<script>sessionStorage.samlT='1';location.replace('/pisd')</script>`),
-  '/adfs/ls/idpinitiatedsignon.aspx': page(`<input id="userNameInput"><input id="passwordInput" type="password"><span id="submitButton" role="button" onclick="setTimeout(()=>{if(passwordInput.value==='good'&&/^Test\\./.test(userNameInput.value)){localStorage.mode=userNameInput.value;location=sessionStorage.samlT&&userNameInput.value!=='Test.NoSkyward'?'/PlanoISDTXSkySTS/SSO':'/myapps.classlink.com/home'}else errorText.textContent='Incorrect user ID or password.'},300)">Sign in</span><span id="errorText"></span>`),
+  '/adfs/ls/idpinitiatedsignon.aspx': page(`<input id="userNameInput"><input id="passwordInput" type="password"><span id="submitButton" role="button" onclick="setTimeout(()=>{if(passwordInput.value==='good'&&/^Test\\./.test(userNameInput.value)){localStorage.mode=userNameInput.value;document.cookie='cl='+encodeURIComponent(userNameInput.value)+';path=/';location=sessionStorage.samlT&&userNameInput.value!=='Test.NoSkyward'?'/PlanoISDTXSkySTS/SSO':'/myapps.classlink.com/home'}else errorText.textContent='Incorrect user ID or password.'},300)">Sign in</span><span id="errorText"></span>`),
   '/myapps.classlink.com/home': page(`<input role="combobox" aria-label="Search All Apps" oninput="lb.hidden=!/sky/i.test(this.value)||localStorage.mode==='Test.NoSkyward'"><div role="listbox" id="lb" hidden><div role="option" onclick="window.open('/PlanoISDTXSkySTS/SSO');">Skyward</div></div>`),
   '/PlanoISDTXSkySTS/SSO': page(`<script>setTimeout(()=>location='/PlanoISDTXSky/Home/StudentAccess/Home?p=1',400)</script>Redirecting`),
   '/PlanoISDTXSky/Home/StudentAccess/Home': page(`<main><a href="javascript:void(0)" onclick="location='/PlanoISDTXSky/Grading/StudentSection/StudentAccess?w=1'">Student Grades</a> <a href="/PlanoISDTXSky/Attendance/StudentAccess?a=1">Attendance</a> <a href="/PlanoISDTXSky/Messages/StudentAccess?m=1">Messages</a> <a href="/PlanoISDTXSky/AcademicHistory/StudentAccess?h=1">Academic History</a></main>`),
@@ -49,8 +49,36 @@ const report = (c, p) => page(`<main><div><span>CLASS ${c}</span><a href="#">M T
 <tr><td>${B}</td><td><button>Minor Grades</button></td><td>${B}</td><td>96.88%</td><td>775.00 / 800.00</td><td>${B}</td></tr>
 <tr><td>${B}</td><td><a>HW 1</a></td><td>10/23/2026</td><td>100.00%</td><td>100.00 / 100.00</td><td><a>1</a></td></tr>
 </tbody></table></main><div role="dialog" id="d" hidden><table><tr><td>Major Grades</td><td>60.00</td><td>60.00</td></tr><tr><td>Minor Grades</td><td>40.00</td><td>40.00</td></tr></table></div>`);
+// Canvas (planoisd.instructure.com in real life) under /canvas. Its SSO sign-in goes back through
+// the PISD ClassLink page, which here just checks the cookie set at ADFS. Test.NoCanvas lands on
+// Canvas's own password page. Its API answers JSON with Canvas's while(1); prefix, in pages.
+const CV = 'http://localhost:9999/canvas';
+const day = n => new Date(Date.now() + n * 864e5).toISOString();
+const cookies = q => Object.fromEntries((q.headers.cookie || '').split(/;\s*/).filter(Boolean).map(x => { const i = x.indexOf('='); return [x.slice(0, i), decodeURIComponent(x.slice(i + 1))]; }));
+const sub = (st, o = {}) => ({ workflow_state: st, missing: false, late: false, excused: false, score: null, submitted_at: null, ...o });
+const asg = (id, cid, name, due, pts, s) => ({ id, name, due_at: day(due), points_possible: pts, html_url: CV + '/courses/' + cid + '/assignments/' + id, submission: s });
+function canvas(q, s, u) {
+  const who = cookies(q).cl || '', p = u.pathname.slice(7) || '/';
+  const html = b => { s.setHeader('content-type', 'text/html'); s.end(page(b, 'Canvas')); };
+  const json = (o, link) => { s.setHeader('content-type', 'application/json; charset=utf-8'); if (link) s.setHeader('Link', link); s.end('while(1);' + JSON.stringify(o)); };
+  if (p === '/login/saml') { s.statusCode = 302; s.setHeader('location', !who ? '/pisd' : who === 'Test.NoCanvas' ? '/canvas/login/canvas' : '/canvas/sso'); s.end(); return; }
+  if (p === '/sso') return html('<script>setTimeout(()=>location.replace("/canvas/?login_success=1"),300)</script>Signing in');
+  if (p === '/login/canvas') return html('<h1>Log in to Canvas</h1><input aria-label="Email"><input type="password" aria-label="Password">');
+  if (p === '/') return html('<h1>Dashboard</h1>');
+  if (!who || who === 'Test.NoCanvas') { s.statusCode = 401; return json({ errors: [{ message: 'unauthorized' }] }); }
+  if (p === '/api/v1/courses') return json([
+    { id: 101, name: 'Algebra 2 Honors - P1', course_code: 'ALG2H', enrollments: [{ type: 'student', computed_current_score: 93.2, computed_current_grade: 'A' }] },
+    { id: 102, name: 'AP World History - Period 6', course_code: 'APWH', enrollments: [{ type: 'student', computed_current_score: null }] },
+    { id: 103, name: 'Staff Lounge', course_code: 'STAFF', enrollments: [{ type: 'teacher' }] }]);
+  if (p === '/api/v1/courses/101/assignments') return u.searchParams.get('page') === '2'
+    ? json([asg(3, 101, 'Quiz 4.2', -10, 20, sub('graded', { score: 18, submitted_at: day(-11) }))])
+    : json([asg(1, 101, 'Unit 5 practice', 2, 10, sub('unsubmitted')), asg(2, 101, 'Unit 4 review', -3, 20, sub('unsubmitted', { missing: true }))], '<' + CV + '/api/v1/courses/101/assignments?page=2&per_page=100>; rel="next"');
+  if (p === '/api/v1/courses/102/assignments') return json([asg(4, 102, 'DBQ outline', 5, 50, sub('submitted', { submitted_at: day(-1) }))]);
+  s.statusCode = 404; json({ errors: [{ message: 'not found' }] });
+}
 http.createServer((q, s) => {
   const u = new URL(q.url, 'http://x');
+  if (u.pathname === '/canvas' || u.pathname.startsWith('/canvas/')) { canvas(q, s, u); return; }
   if (u.pathname.includes('/ProgressReport/')) { s.end(report(u.searchParams.get('c'), u.searchParams.get('p'))); return; }
   const b = R[u.pathname]; if (!b) { s.statusCode = 404; s.end('nf'); return; }
   s.setHeader('content-type','text/html'); s.end(b);

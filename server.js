@@ -88,7 +88,7 @@ app.use((req, res, next) => {
 app.post('/api/refresh', (req, res) => {
   const ip = req.ip || 'x';
   if (limited('ip:' + ip, 12, 10 * 6e4)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes and try again.' });
-  let { username, password, remember, token, details, history } = req.body || {};
+  let { username, password, remember, token, details, history, canvas } = req.body || {};
   let fromToken = false;
   if (token) {
     const o = open(token);
@@ -112,7 +112,7 @@ app.post('/api/refresh', (req, res) => {
         const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; },
           /* The password worked: clear strikes and hand out the remember-me token now, so a student who closes the page while assignments load stays signed in. */
           signedIn: () => { badLogins.delete(uk); if (remember && !fromToken && !state.token) state.token = seal({ u: username, p: password, t: Date.now() }); },
-          details: details === 'all' ? 'all' : 'current', history: history === true });
+          details: details === 'all' ? 'all' : 'current', history: history === true, canvas: canvas !== false });
         badLogins.delete(uk);
         state.data = data; state.partial = null; state.pct = 100;
         if (remember && !fromToken && !state.token) state.token = seal({ u: username, p: password, t: Date.now() });
@@ -154,6 +154,9 @@ app.get('/api/job/:id', (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
+/* Public settings for the page. The Google client ID isn't a secret: Google shows it to anyone who signs in. */
+const GOOGLE_CLIENT_ID = process.env.GB_GOOGLE_CLIENT_ID || '';
+app.get('/api/config', (req, res) => res.json({ google: GOOGLE_CLIENT_ID }));
 
 /* Warm Chromium only when someone opens the site, so start-up stays fast and the
    browser is usually ready by the time they finish typing their password. */

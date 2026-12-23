@@ -283,6 +283,13 @@ section[data-view].on{display:block}
 .ib{background:none;border:0;min-width:44px;min-height:44px;border-radius:10px;color:var(--mute);font-weight:600;font-size:14px}
 .ib:hover{background:var(--soft)}
 #soon .task{background:var(--soft);border-color:transparent}
+.task .src{width:28px;height:28px;margin:8px;border-radius:8px;display:grid;place-items:center;font:700 13px Outfit,sans-serif;background:var(--soft);color:var(--mute)}
+#soon .task .src{background:var(--card)}
+.task.ext a.ib{display:grid;place-items:center;text-decoration:none;padding:0 10px}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.lrow .d,.lrow .s{color:var(--mute);font-size:13px;white-space:nowrap}
+.alist .an a,.lrow a{color:inherit}
+.acts2{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:720px){.pform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pform .t{grid-column:1/-1}}
 </style>
 <section data-view="planner" id="v-planner">
@@ -535,6 +542,23 @@ details[open]>summary .chev{transform:rotate(90deg)}
       </details>
     </div>
 
+    <h3 class="sgh">Connected apps</h3>
+    <div class="slist">
+      <details class="srow2" id="s-canvas"><summary><span class="sic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span><span class="stx"><b>Canvas</b><span>Assignments and due dates from Canvas</span></span><span class="chev" aria-hidden="true">›</span></summary>
+        <div class="sbody">
+          <div class="sline"><span>Read Canvas each time your grades refresh. It uses your PISD sign-in, so there’s nothing else to set up.</span><label class="sw"><span class="sr">Read Canvas</span><input type="checkbox" id="pr-canvas" role="switch"></label></div>
+          <p class="small muted" id="cv-stat" style="margin:4px 0 0"></p>
+        </div>
+      </details>
+      <details class="srow2" id="s-gc"><summary><span class="sic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="11" r="2.5"/><path d="M8 17c.8-1.8 2.2-2.6 4-2.6s3.2.8 4 2.6"/></svg></span><span class="stx"><b>Google Classroom</b><span>Assignments and due dates from Classroom</span></span><span class="chev" aria-hidden="true">›</span></summary>
+        <div class="sbody">
+          <p class="small muted" id="gc-stat" style="margin:0 0 10px"></p>
+          <div class="acts2"><button class="btn" id="gc-go">Sign in with Google</button><button class="btn ghost" id="gc-sync" hidden>Update now</button><button class="danger" id="gc-off" hidden>Disconnect</button></div>
+          <p class="small muted" style="margin:10px 0 0">Use your @mypisd.net account. Gradeboard only asks to see your classes and your own work, and only this browser keeps it. Plano ISD may have to approve Gradeboard first: if Google says your school needs to review it, tap <b>Request access</b> on that screen.</p>
+        </div>
+      </details>
+    </div>
+
     <h3 class="sgh">Support</h3>
     <div class="slist">
       <details class="srow2"><summary><span class="sic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/></svg></span><span class="stx"><b>Help</b><span>Questions, bugs and ideas</span></span><span class="chev" aria-hidden="true">›</span></summary>
@@ -632,7 +656,7 @@ dialog#sdlg{border:0;padding:20px;border-radius:22px;background:var(--bg);color:
 
 <script>
 (() => {
-const K = { data: 'gb.data.v1', plan: 'gb.plan.v1', gpa: 'gb.gpa.v1', ov: 'gb.gpaov.v1', tok: 'gb.tok.v1', user: 'gb.user.v1', rank: 'gb.rank.v1', extra: 'gb.gpax.v1', act: 'gb.act.v1', pref: 'gb.pref.v1', pic: 'gb.pic.v1', past: 'gb.past.v1', read: 'gb.read.v1' };
+const K = { data: 'gb.data.v1', plan: 'gb.plan.v1', gpa: 'gb.gpa.v1', ov: 'gb.gpaov.v1', tok: 'gb.tok.v1', user: 'gb.user.v1', rank: 'gb.rank.v1', extra: 'gb.gpax.v1', act: 'gb.act.v1', pref: 'gb.pref.v1', pic: 'gb.pic.v1', past: 'gb.past.v1', read: 'gb.read.v1', gc: 'gb.gc.v1' };
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
@@ -848,6 +872,7 @@ if (typeof pic !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(pic)
 let past = ls.get(K.past, []);
 if (!Array.isArray(past)) past = [];
 let readSet = ls.get(K.read, {});
+let gc = ls.get(K.gc, null);
 if (!readSet || typeof readSet !== 'object') readSet = {};
 const S = { tab: 'home', cls: null, term: null, mterm: null, sem: null, wi: {}, af: 'all', q: '', wiOn: false, exam: {}, actN: 60, edit: null, need: { t: 90, c: '', p: 100 }, sub: null, gpaEdit: false, attAll: false, attTip: false, open: null, hAdd: false };
 const TABS = ['home', 'grades', 'assignments', 'planner', 'gpa', 'attendance', 'activity', 'inbox', 'settings'];
@@ -1382,8 +1407,8 @@ function renderHome() {
       '<section class="card"><div class="chead"><h2>Recent activity</h2></div>' + (ev.length ? ev.map(evRow).join('') + (all5.length > 5 ? '<div class="cardfoot"><a class="btn ghost wide" href="#activity">' + (all5.length - 5) + ' more →</a></div>' : '') : '<p class="muted small" style="margin:0">Grades show up here as they come in.</p>') + '</section>' +
       '<section class="card"><div class="chead"><h2>Coming up</h2><a class="more" href="#planner">Planner</a></div><div id="soon"></div></section>' +
     '</div></div>';
-  const up = plan.filter(p => !p.done).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4);
-  $('#soon').innerHTML = up.length ? up.map(taskHtml).join('') : '<p class="muted small" style="margin:0">Nothing planned. Add homework and tests in the planner.</p>';
+  const up = plan.filter(p => !p.done).concat(lmsTodo()).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4);
+  $('#soon').innerHTML = up.length ? up.map(p => p.ext ? extHtml(p) : taskHtml(p)).join('') : '<p class="muted small" style="margin:0">Nothing planned. Add homework and tests in the planner.</p>';
 }
 
 /* ---------- grades ---------- */
@@ -1519,6 +1544,7 @@ function renderClass() {
         '<tr class="tot"><td>Total</td><td>' + esc(fmt(shown, 0)) + (shown != null ? '%' : '') + '</td><td>' + (allW ? esc(fmt(W)) + '%' : '') + '</td></tr></tbody></table>' +
         (worst && worst.lost >= 0.05 ? '<p class="hint"><b>' + esc(worst.name) + '</b> is taking the most off this grade, about ' + esc(fmt(worst.lost, 1)) + ' points.</p>' : '') + '</div>' : '') +
       (sb ? '<div class="box"><h3>' + esc(sb.s.name) + ' exam</h3><div class="exrow"><label for="m-exam">Exam score</label><span><input type="number" inputmode="decimal" id="m-exam" placeholder="—" value="' + esc(sb.exam) + '"> %</span></div><div class="semout" id="m-semout">' + semLine(sb) + '</div><div class="small muted" id="m-examneed" style="margin-top:4px">' + esc(sb.need) + '</div></div>' : '') +
+    lmsBox(c) +
     '</div><div class="box asg">' +
       '<div class="ahead2"><h3>Assignments</h3>' + (wiActive ? '<button class="linkbtn" id="wi-reset">Reset</button>' : '') + (real ? '<label class="sw">Try different scores<input type="checkbox" id="wi-tog" role="switch"' + (S.wiOn ? ' checked' : '') + '></label>' : '') + '</div>' +
       (t.kept ? '<p class="note" style="margin:0 0 10px">Couldn’t update this class’s assignments just now, so these are from your last refresh.</p>' : '') +
@@ -1618,7 +1644,9 @@ function allAsg() {
 const AF = [['all', 'All'], ['missing', 'Missing'], ['recent', 'Last 2 weeks'], ['low', 'Below 70']];
 let aRows = [];
 function renderAssign() {
-  $('#af').innerHTML = AF.map(([k, l]) => '<button class="chip" data-af="' + k + '" aria-pressed="' + (S.af === k) + '">' + l + '</button>').join('');
+  const lms = lmsItems();
+  if (S.af === 'lms' && !lms.length) S.af = 'all';
+  $('#af').innerHTML = AF.concat(lms.length ? [['lms', 'Canvas & Classroom']] : []).map(([k, l]) => '<button class="chip" data-af="' + k + '" aria-pressed="' + (S.af === k) + '">' + l + '</button>').join('');
   const q = S.q.trim().toLowerCase(), cut = addDays(today(), -14);
   aRows = allAsg().filter(({ a, c }) => {
     const v = pctOf(a);
@@ -1627,15 +1655,216 @@ function renderAssign() {
     if (S.af === 'low' && !(counted(a) && v < 70)) return false;
     return !q || (a.n + ' ' + c.name + ' ' + a.cat).toLowerCase().includes(q);
   });
-  $('#alist').innerHTML = aRows.length ? aRows.slice(0, 300).map(({ a, c }) => {
+  const lq = x => !q || (x.title + ' ' + x.course + ' ' + lmsCls(x)).toLowerCase().includes(q);
+  const lrows = S.af === 'lms' ? lms.filter(lq).sort((a, b) => (b.due || 0) - (a.due || 0)) : S.af === 'missing' ? lms.filter(x => x.missing && lq(x)).sort((a, b) => (b.due || 0) - (a.due || 0)) : [];
+  if (S.af === 'lms') aRows = [];
+  $('#alist').innerHTML = aRows.length || lrows.length ? aRows.slice(0, 300).map(({ a, c }) => {
     const v = pctOf(a);
     return '<li><div><div class="an">' + esc(a.n) + (a.miss ? '<span class="tag">Missing</span>' : '') + '</div><div class="meta"><span class="dot" style="background:' + colorOf(c) + '"></span>' +
       esc([pretty(c.name), a.cat, short(skyDate(a.d)), a.p > 0 && a.e != null ? fmt(a.e) + ' / ' + fmt(a.p) : ''].filter(Boolean).join(' · ')) + '</div></div>' +
       '<span class="pill ' + gcls(counted(a) ? v : null) + '">' + (a.nc ? 'NC' : counted(a) ? esc(fmt(v, 0)) : '—') + '</span></li>';
-  }).join('') : '<li><div class="muted">Nothing here' + (S.af === 'missing' ? '. No missing work!' : '.') + '</div></li>';
+  }).join('') + lrows.slice(0, 300).map(lmsRow).join('') : '<li><div class="muted">Nothing here' + (S.af === 'missing' ? '. No missing work!' : '.') + '</div></li>';
 }
 $('#af').addEventListener('click', e => { const b = e.target.closest('[data-af]'); if (b) { S.af = b.dataset.af; renderAssign(); snap(); } });
 $('#aq').addEventListener('input', e => { S.q = e.target.value; renderAssign(); snap(); });
+
+/* ---------- Canvas and Google Classroom ----------
+   Canvas comes with each refresh (data.canvas): the server opens it with the same PISD sign-in.
+   Classroom is read here in the browser with the student's own Google sign-in. Its token stays
+   in memory only; just the class and work list is saved (gb.gc.v1). Everything from both is
+   text from other sites, so it goes through esc(), and links only to their own https hosts. */
+const SRC = { canvas: 'Canvas', classroom: 'Classroom' };
+const LMS_HOSTS = /(^|\.)instructure\.com$|^classroom\.google\.com$/i;
+const safeUrl = u => { try { const x = new URL(String(u)); return x.protocol === 'https:' && LMS_HOSTS.test(x.hostname) ? x.href : ''; } catch (e) { return ''; } };
+function lmsItems() {
+  const out = [];
+  if (demo) return out;
+  const cv = data.canvas;
+  if (cv && prefs.canvas !== false) {
+    const cn = new Map((cv.courses || []).map(c => [c.id, c]));
+    (cv.items || []).forEach(x => {
+      const done = !!(x.done || x.excused);
+      out.push({ src: 'canvas', id: 'cv' + x.id, course: (cn.get(x.cid) || {}).name || '', title: x.title || '', due: x.due ? new Date(x.due) : null,
+        pts: x.pts, score: x.score, graded: !!x.graded, done, missing: !!x.missing && !done, late: !!x.late, excused: !!x.excused, url: safeUrl(x.url) });
+    });
+  }
+  if (gc && gc.on) {
+    const gn = new Map((gc.courses || []).map(c => [c.id, c])), now = new Date();
+    (gc.work || []).forEach(x => {
+      const due = x.due ? new Date(x.due) : null, done = x.state === 'TURNED_IN' || x.state === 'RETURNED';
+      out.push({ src: 'classroom', id: 'gc' + x.id, course: (gn.get(x.cid) || {}).name || '', title: x.title || '', due,
+        pts: x.max, score: x.grade, graded: x.grade != null, done, missing: !done && !!due && due < now, late: !!x.late, url: safeUrl(x.url) });
+    });
+  }
+  return out;
+}
+/* Which Skyward class an LMS course is: shared words in the names ("AP World History - Smith"
+   and "WORLD HISTORY AP"), short forms ("CHEM" / "Chemistry"), and the period when both give one. */
+const LSTOP = new Set(['period', 'per', 'p', 'year', 'yr', 'sem', 'semester', 's1', 's2', 'the', 'and', 'of', 'h', 'hon', 'honors', 'ap', 'pre', 'adv', 'gt', 'class', 'course', 'section', 'sec', 'a', 'b']);
+const ltoks = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/\biv\b/g, '4').replace(/\biii\b/g, '3').replace(/\bii\b/g, '2').replace(/\bi\b/g, '1')
+  .split(/[^a-z0-9]+/).filter(w => w && !LSTOP.has(w) && !/^\d{4}$/.test(w));
+const lper = s => { const m = String(s || '').match(/\b(?:period|per|p)\s*0?(\d)\b/i); return m ? m[1] : null; };
+let lmsMemo = { key: '', map: new Map() };
+function lmsClassOf(x) {
+  const key = (data.at || '') + '|' + (gc && gc.at || '') + '|' + data.classes.length;
+  if (lmsMemo.key !== key) lmsMemo = { key, map: new Map() };
+  if (lmsMemo.map.has(x.course)) return lmsMemo.map.get(x.course);
+  const t = ltoks(x.course), pn = lper(x.course);
+  let best = null, bs = 0;
+  data.classes.forEach(c => {
+    const ct = ltoks(c.name);
+    if (!ct.length) return;
+    const hit = ct.filter(w => t.includes(w) || (w.length >= 3 && t.some(v => v.length >= 4 && (v.startsWith(w) || w.startsWith(v))))).length;
+    const s = hit / ct.length + (pn && String(num(c.period)) === pn ? 0.5 : 0);
+    if (s > bs) { bs = s; best = c; }
+  });
+  const c = bs >= 0.5 ? best : null;
+  lmsMemo.map.set(x.course, c);
+  return c;
+}
+const lmsCls = x => { const c = lmsClassOf(x); return c ? pretty(c.name) : x.course; };
+const hm = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/* Work still to do, as planner rows: anything not turned in that's due from today on, plus missing work from the last 45 days. */
+function lmsTodo() {
+  const t0 = today(), old = addDays(t0, -45);
+  return lmsItems().filter(x => !x.done && x.due && (x.due >= t0 || (x.missing && x.due >= old)))
+    .map(x => ({ ext: x, id: x.id, title: x.title, due: ymd(x.due), type: SRC[x.src], cls: lmsCls(x), done: false }));
+}
+const lmsLink = x => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
+const lmsTags = x => x.missing ? '<span class="tag">Missing</span>' : x.excused ? '<span class="tag n">Excused</span>' : x.late ? '<span class="tag n">Late</span>' : '';
+function extHtml(p) {
+  const x = p.ext;
+  return '<div class="task ext"><span class="src" aria-hidden="true">' + (x.src === 'canvas' ? 'C' : 'G') + '</span>' +
+    '<div><div class="tt">' + esc(x.title) + lmsTags(x) + '</div><div class="tm">' + esc([rel(p.due) + ' ' + hm(x.due), SRC[x.src], p.cls].filter(Boolean).join(' · ')) + '</div></div>' +
+    (x.url ? '<a class="ib" href="' + esc(x.url) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(x.title) + ' in ' + SRC[x.src] + '">Open</a>' : '<span></span>') + '</div>';
+}
+function lmsRow(x) {
+  const c = lmsClassOf(x), v = x.graded && x.pts > 0 ? x.score / x.pts * 100 : null;
+  return '<li><div><div class="an">' + lmsLink(x) + lmsTags(x) + '</div><div class="meta">' + (c ? '<span class="dot" style="background:' + colorOf(c) + '"></span>' : '') +
+    esc([SRC[x.src], lmsCls(x), x.due ? short(x.due) : 'No due date', x.graded && x.pts > 0 ? fmt(x.score) + ' / ' + fmt(x.pts) : x.graded ? fmt(x.score) + ' pts' : x.done ? 'Turned in' : ''].filter(Boolean).join(' · ')) + '</div></div>' +
+    '<span class="pill ' + gcls(v) + '">' + (v != null ? esc(fmt(v, 0)) : x.done ? '✓' : '—') + '</span></li>';
+}
+/* The class pop-up's Canvas / Classroom box: missing first, then what's coming up, then the rest. */
+function lmsBox(c) {
+  const list = lmsItems().filter(x => lmsClassOf(x) === c);
+  if (!list.length) return '';
+  const t0 = today();
+  const miss = list.filter(x => x.missing).sort((a, b) => (b.due || 0) - (a.due || 0));
+  const up = list.filter(x => !x.done && !x.missing && x.due && x.due >= t0).sort((a, b) => a.due - b.due);
+  const rest = list.filter(x => !miss.includes(x) && !up.includes(x)).sort((a, b) => (b.due || 0) - (a.due || 0));
+  const rows = miss.concat(up, rest).slice(0, 8);
+  const cv = list.find(x => x.src === 'canvas') && data.canvas ? (data.canvas.courses || []).find(k => k.score != null && lmsClassOf({ course: k.name }) === c) : null;
+  return '<div class="box"><h3>' + esc([...new Set(list.map(x => SRC[x.src] === 'Classroom' ? 'Google Classroom' : 'Canvas'))].join(' & ')) + '</h3>' +
+    (cv ? '<p class="small muted" style="margin:0 0 6px">Canvas shows ' + esc(fmt(cv.score, 1)) + '% for this class. Skyward’s grade is the official one.</p>' : '') +
+    rows.map(x => '<div class="lrow"><span class="an">' + lmsLink(x) + lmsTags(x) + '</span><span class="d">' + esc(x.due ? short(x.due) : '') + '</span><span class="s">' +
+      esc(x.graded && x.pts > 0 ? fmt(x.score) + '/' + fmt(x.pts) : x.done ? 'Done' : x.due && x.due >= t0 ? 'Due' : '') + '</span></div>').join('') +
+    (list.length > rows.length ? '<p class="small muted" style="margin:8px 0 0">' + (list.length - rows.length) + ' more under <a href="#assignments" data-af-go="lms">Assignments</a>.</p>' : '') + '</div>';
+}
+
+/* Google Classroom, signed in with Google's own button. Google's sign-in window only opens
+   straight from a tap, so the token client is set up as soon as the page loads. */
+const GC_SCOPE = 'https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly';
+let gcCfg = null, gcClient = null, gcTok = null, gcExp = 0, gcBusy = false;
+async function gcPrep() {
+  try { gcCfg = await (await fetch('/api/config')).json(); } catch (e) { gcCfg = {}; }
+  if (gcCfg && gcCfg.google) {
+    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = ok; s.onerror = no; document.head.appendChild(s); }).catch(() => {});
+    if (window.google && google.accounts && google.accounts.oauth2) gcClient = google.accounts.oauth2.initTokenClient({ client_id: gcCfg.google, scope: GC_SCOPE, callback: gcGot, error_callback: gcFail });
+  }
+  renderApps();
+}
+function gcGot(r) {
+  if (!r || r.error || !r.access_token) { gcFail(r); return; }
+  if (!google.accounts.oauth2.hasGrantedAllScopes(r, ...GC_SCOPE.split(' '))) { gcBusy = false; toast('Gradeboard needs both Classroom boxes ticked to read your work.'); renderApps(); return; }
+  gcTok = r.access_token; gcExp = Date.now() + (Number(r.expires_in) || 3600) * 1000 - 6e4;
+  gcSync();
+}
+function gcFail(e) {
+  gcBusy = false;
+  const t = e && (e.type || e.error);
+  toast(t === 'popup_failed_to_open' ? 'Your browser blocked Google’s sign-in window. Allow pop-ups for Gradeboard and try again.'
+    : t === 'popup_closed' ? 'Google sign-in was closed. If Google said Plano ISD has to review Gradeboard, the district needs to approve it first.'
+    : 'Google didn’t connect. If it said Plano ISD has to review Gradeboard, the district needs to approve it first.');
+  renderApps();
+}
+/* Call straight from a tap. pop: may Google's window open? (Not for the timed auto refresh.) */
+function gcKick(pop, prompt) {
+  if (!gcClient || gcBusy) return;
+  if (gcTok && Date.now() < gcExp) { gcSync(); return; }
+  if (!pop) return;
+  gcBusy = true; renderApps();
+  gcClient.requestAccessToken({ prompt: prompt || '' });
+}
+async function gcGet(path) {
+  const r = await fetch('https://classroom.googleapis.com/v1/' + path, { headers: { Authorization: 'Bearer ' + gcTok } });
+  if (r.status === 401) { gcTok = null; throw Object.assign(new Error('auth'), { auth: true }); }
+  if (!r.ok) throw Object.assign(new Error('http'), { status: r.status });
+  return r.json();
+}
+async function gcAll(path, key) {
+  let out = [], tok = '';
+  for (let i = 0; i < 5; i++) {
+    const j = await gcGet(path + (path.includes('?') ? '&' : '?') + 'pageSize=100' + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''));
+    out = out.concat(j[key] || []);
+    tok = j.nextPageToken;
+    if (!tok) break;
+  }
+  return out;
+}
+async function gcSync() {
+  gcBusy = true; renderApps();
+  try {
+    const courses = (await gcAll('courses?studentId=me&courseStates=ACTIVE', 'courses')).slice(0, 25);
+    const work = [];
+    await Promise.all(courses.map(async co => {
+      const base = 'courses/' + encodeURIComponent(co.id) + '/courseWork';
+      const soft = e => { if (e.auth) throw e; return null; };
+      const [cw, subs] = await Promise.all([gcAll(base + '?orderBy=' + encodeURIComponent('dueDate desc'), 'courseWork').catch(soft), gcAll(base + '/-/studentSubmissions?userId=me', 'studentSubmissions').catch(soft)]);
+      const sm = new Map((subs || []).map(s => [s.courseWorkId, s]));
+      (cw || []).forEach(w => {
+        const s = sm.get(w.id) || {}, d = w.dueDate, t = w.dueTime || {};
+        work.push({ id: String(w.id), cid: String(co.id), title: String(w.title || ''), url: String(w.alternateLink || ''), max: typeof w.maxPoints === 'number' ? w.maxPoints : null,
+          due: d && d.year ? new Date(Date.UTC(d.year, d.month - 1, d.day, t.hours != null ? t.hours : 23, t.minutes || 0)).toISOString() : null,
+          state: String(s.state || 'NEW'), late: !!s.late, grade: typeof s.assignedGrade === 'number' ? s.assignedGrade : null });
+      });
+    }));
+    gc = { on: true, at: new Date().toISOString(), courses: courses.map(co => ({ id: String(co.id), name: String(co.name || ''), section: String(co.section || '') })), work: work.slice(0, 600) };
+    ls.set(K.gc, gc);
+    toast('Google Classroom updated: ' + courses.length + (courses.length === 1 ? ' class' : ' classes'));
+  } catch (e) {
+    gc = Object.assign({ courses: [], work: [] }, gc || {}, { on: true, err: true });
+    ls.set(K.gc, gc);
+    toast(e.auth ? 'Google sign-in expired. Tap Update now in Settings.' : e.status === 403 ? 'Google wouldn’t share Classroom with Gradeboard (error 403).' : 'Couldn’t read Google Classroom just now.');
+  } finally {
+    gcBusy = false;
+    render();
+  }
+}
+function gcOff() {
+  if (gcTok && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(gcTok, () => {});
+  gcTok = null; gcExp = 0; gc = null; ls.del(K.gc);
+}
+function renderApps() {
+  const cv = !demo && data.canvas, on = prefs.canvas !== false;
+  $('#pr-canvas').checked = on;
+  const ns = n => n + (n === 1 ? ' class' : ' classes');
+  $('#cv-stat').textContent = !on ? 'Off. Turn it on to see your Canvas work in the planner and Assignments.'
+    : !cv ? 'Shows up after your next refresh.'
+    : cv.err ? 'Couldn’t read Canvas last time. It’ll try again on the next refresh.'
+    : (cv.courses || []).length ? ns(cv.courses.length) + ' and ' + (cv.items || []).length + ' assignments from Canvas, updated with your grades.' : 'No Canvas classes found for you.';
+  const ready = !!(gcCfg && gcCfg.google), con = !!(gc && gc.on);
+  $('#gc-go').hidden = con; $('#gc-sync').hidden = !con; $('#gc-off').hidden = !con;
+  $('#gc-go').disabled = !gcClient || gcBusy; $('#gc-sync').disabled = !gcClient || gcBusy;
+  $('#gc-stat').textContent = !gcCfg ? 'Checking…' : !ready ? 'Google Classroom isn’t set up on this server yet.' : !gcClient ? 'Couldn’t load Google’s sign-in. Check your connection and reload.'
+    : gcBusy ? 'Reading Google Classroom…' : !con ? 'Not connected.'
+    : gc.err ? 'Couldn’t read Classroom last time. Tap Update now.'
+    : gc.at ? ns((gc.courses || []).length) + ' and ' + (gc.work || []).length + ' assignments · updated ' + ago(+new Date(gc.at)) : 'Connected.';
+}
+$('#pr-canvas').addEventListener('change', e => { prefs.canvas = e.target.checked; savePrefs(); toast(e.target.checked ? 'Canvas will be read on your next refresh' : 'Canvas is off'); render(); });
+$('#gc-go').addEventListener('click', () => gcKick(true, 'select_account'));
+$('#gc-sync').addEventListener('click', () => gcKick(true));
+$('#gc-off').addEventListener('click', e => armed(e.currentTarget, 'Disconnect', 'Tap again to disconnect', () => { gcOff(); toast('Google Classroom disconnected'); render(); }));
+document.addEventListener('click', e => { const a = e.target.closest('[data-af-go]'); if (a) { S.af = a.dataset.afGo; if (dlg.open) dlg.close(); } });
 
 /* ---------- planner ---------- */
 const SAMPLE = () => {
@@ -1669,7 +1898,8 @@ function renderPlanner() {
   $('#p-class').innerHTML = opts.join('');
   $('#p-class').value = cur;
   if (!$('#p-date').value) $('#p-date').value = ymd(addDays(today(), 1));
-  const list = plan.length ? plan : SAMPLE();
+  const ext = lmsTodo();
+  const list = plan.length || ext.length ? plan.concat(ext) : SAMPLE();
   const t0 = today();
   const dd = p => Math.round((fromYmd(p.due) - t0) / 864e5);
   const G = [['late', 'Overdue', p => !p.done && dd(p) < 0], ['today', 'Today', p => !p.done && dd(p) === 0],
@@ -1677,9 +1907,10 @@ function renderPlanner() {
     ['later', 'Later', p => !p.done && dd(p) > 7], ['done', 'Done', p => p.done]];
   const html = G.map(([k, l, f]) => {
     const items = list.filter(f).sort((a, b) => k === 'done' ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due));
-    return items.length ? '<div class="pgroup"><h3 class="' + (k === 'late' ? 'late' : '') + '">' + l + ' <span class="muted small">' + items.length + '</span></h3>' + items.slice(0, k === 'done' ? 20 : 999).map(taskHtml).join('') + '</div>' : '';
+    return items.length ? '<div class="pgroup"><h3 class="' + (k === 'late' ? 'late' : '') + '">' + l + ' <span class="muted small">' + items.length + '</span></h3>' + items.slice(0, k === 'done' ? 20 : 999).map(p => p.ext ? extHtml(p) : taskHtml(p)).join('') + '</div>' : '';
   }).join('');
-  $('#plist').innerHTML = (plan.length ? '' : '<p class="small muted" style="margin-top:18px">These are sample tasks. Add your own above and they’ll disappear.</p>') + html;
+  const hint = !demo && !(gc && gc.on) && !(data.canvas && prefs.canvas !== false) ? '<p class="small muted" style="margin-top:18px">Want your Canvas and Google Classroom work here too? Turn them on under <a href="#settings">Settings → Connected apps</a>.</p>' : '';
+  $('#plist').innerHTML = (plan.length || ext.length ? hint : '<p class="small muted" style="margin-top:18px">These are sample tasks. Add your own above and they’ll disappear.</p>') + html;
 }
 const savePlan = () => ls.set(K.plan, plan);
 $('#pform').addEventListener('submit', e => {
@@ -2059,9 +2290,10 @@ function signOut() {
   closeMenu();
   token = null; ls.del(K.tok); ls.del(K.data); ls.del(K.user); ls.del(K.act);
   actLog = [];
+  gcOff();
   data = makeDemo(); demo = true; S.term = defaultTerm(); S.cls = null; S.wi = {}; S.sem = null;
   if (dlg.open) dlg.close();
-  $('#lmsg').textContent = 'Signed out. Your saved login, grades and activity were erased from this device.'; $('#lmsg').className = 'msg';
+  $('#lmsg').textContent = 'Signed out. Your saved login, grades, activity and Google Classroom work were erased from this device.'; $('#lmsg').className = 'msg';
   location.hash = '#settings';
   render();
 }
@@ -2089,7 +2321,7 @@ function acceptData(d, early) {
       if (t.err) t.kept = true;
     });
   });
-  ['att', 'msgs', 'hist'].forEach(k => { if ((!d[k] || d[k].err) && old && old[k] && !old[k].err) d[k] = old[k]; });
+  ['att', 'msgs', 'hist', 'canvas'].forEach(k => { if ((!d[k] || d[k].err) && old && old[k] && !old[k].err) d[k] = old[k]; });
   if (d.hist && !d.hist.err) d.histAt = old && d.hist === old.hist ? old.histAt : Date.now();
   else if (old && old.histAt) d.histAt = old.histAt;
   data = d; demo = false;
@@ -2143,6 +2375,8 @@ async function runRefresh(body, quiet) {
   if (busy) return;
   lastTry = Date.now();
   if (needHist() && body.history == null) body = Object.assign({}, body, { history: true });
+  if (prefs.canvas === false) body = Object.assign({}, body, { canvas: false });
+  gcKick(!quiet);
   const prev = demo ? null : data;
   const g0 = prev ? gpa() : null;
   const mi0 = prev ? msgInfo() : null, seen = new Set(mi0 ? mi0.list.map(m => m.id) : []);
@@ -2227,7 +2461,7 @@ function render() {
   const miss = data.classes.reduce((n, c) => n + missOf(c), 0);
   $('#b-miss').hidden = !miss; $('#b-miss').textContent = miss;
   const wk = addDays(today(), 7);
-  const open = plan.filter(p => !p.done && fromYmd(p.due) <= wk).length;
+  const open = plan.filter(p => !p.done && fromYmd(p.due) <= wk).length + lmsTodo().filter(p => fromYmd(p.due) <= wk).length;
   $('#b-plan').hidden = !open; $('#b-plan').textContent = open;
   document.querySelectorAll('section[data-view]').forEach(s => s.classList.toggle('on', s.dataset.view === S.tab));
   document.querySelectorAll('nav.side [data-tab]').forEach(a => { if (a.dataset.tab === S.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -2239,6 +2473,7 @@ function render() {
   if (S.tab === 'attendance') renderAtt();
   if (S.tab === 'activity') renderAct();
   if (S.tab === 'inbox') renderInbox();
+  if (S.tab === 'settings') renderApps();
   renderAccount();
   if (S.cls && dlg.open) renderClass();
   snap();
@@ -2303,6 +2538,7 @@ function start(saved) {
   if (!token) $('#s-login').open = false;
   applyPrefs();
   route();
+  gcPrep();
   if (token && age() > 20 * 6e4) runRefresh({ token }, true);
 }
 const hot = window.claude && window.claude.hot;

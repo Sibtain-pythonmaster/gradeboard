@@ -28,11 +28,12 @@ check "3 classes, assignments for the 2 graded ones, weights 60/40, token issued
 check "attendance read: 3 entries with headers, rowspan date filled down" "$(echo "$R" | js 'const a=(j.data||{}).att||{};const r=a.rows||[];process.stdout.write(r.length===3&&(a.heads||[]).includes("Code")&&/12\/01\/2026/.test((r[1]||[])[0]||"")?"y":"n")')"
 check "messages read: 2 with From/Subject/Date" "$(echo "$R" | js 'const m=(j.data||{}).msgs||{};process.stdout.write((m.rows||[]).length===2&&(m.heads||[]).includes("Subject")?"y":"n")')"
 check "history read: 2 school years, 4 and 1 courses" "$(echo "$R" | js 'const h=(j.data||{}).hist||{};const y=h.years||[];process.stdout.write(y.length===2&&y[0].year==="2025-2026"&&y[0].rows.length===4&&y[1].rows.length===1?"y":"n")')"
+check "canvas read: 2 student courses, 4 assignments over 2 pages, 1 missing, quiz graded 18/20, score 93.2" "$(echo "$R" | js 'const v=(j.data||{}).canvas||{};const i=v.items||[];const q=i.find(x=>x.title==="Quiz 4.2")||{};process.stdout.write(!v.err&&(v.courses||[]).length===2&&v.courses[0].score===93.2&&i.length===4&&i.filter(x=>x.missing).length===1&&q.graded&&q.score===18&&q.pts===20&&(i.find(x=>x.title==="DBQ outline")||{}).done?"y":"n")')"
 TOK=$(echo "$R" | js 'process.stdout.write(j.token||"")')
 
 echo "2. Refresh with the remember-me token"
-R=$(run "{\"token\":\"$TOK\"}" 2>/dev/null)
-check "token refresh returns 3 classes, skips history when not asked" "$(echo "$R" | js 'const d=j.data||{};process.stdout.write(!j.error&&(d.classes||[]).length===3&&!d.hist&&d.msgs?"y":"n")')"
+R=$(run "{\"token\":\"$TOK\",\"canvas\":false}" 2>/dev/null)
+check "token refresh with Canvas off: 3 classes, no history or Canvas read" "$(echo "$R" | js 'const d=j.data||{};process.stdout.write(!j.error&&(d.classes||[]).length===3&&!d.hist&&!d.canvas&&d.msgs?"y":"n")')"
 
 echo "2b. Posted grades shown as buttons that open a Grade Details pop-up"
 R=$(run '{"username":"Test.Buttons","password":"good"}' 2>/dev/null)
@@ -46,6 +47,10 @@ check "server still up after the dead buttons" "$(curl -s -o /dev/null -w '%{htt
 echo "2d. Grade buttons that show the report on the grades page itself (no tab, no pop-up)"
 R=$(run '{"username":"Test.Inline","password":"good"}' 2>/dev/null)
 check "same-page report: assignments for both graded classes, weights 60/40, teacher not the Close link, attendance kept" "$(echo "$R" | js 'const d=j.data||{};const c=d.classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&a.length===2&&!c.some(x=>x.terms.some(t=>t.err))&&c.filter(x=>/Teacher/.test(x.teacher||"")).length===2&&(d.att||{}).rows&&d.att.rows.length===3?"y":"n")')"
+
+echo "2e. A student whose Canvas sign-in doesn't go through (Canvas's own password page)"
+R=$(run '{"username":"Test.NoCanvas","password":"good"}' 2>/dev/null)
+check "no Canvas: grades still come back, Canvas marked as not read" "$(echo "$R" | js 'const d=j.data||{};process.stdout.write(!j.error&&(d.classes||[]).length===3&&d.canvas&&d.canvas.err===true?"y":"n")')"
 
 echo "3. Skyward missing from the app list (waits out a 45 s timeout)"
 R=$(run '{"username":"Test.NoSkyward","password":"good"}' 2>/dev/null)

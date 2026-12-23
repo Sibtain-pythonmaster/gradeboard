@@ -48,6 +48,39 @@ const ATTENDANCE = process.env.GB_ATTENDANCE !== '0';
 const MESSAGES = process.env.GB_MESSAGES !== '0';
 const HISTORY = process.env.GB_HISTORY !== '0';
 const ATT_MS = 45000;
+const CANVAS_ON = process.env.GB_CANVAS !== '0';
+/* Plano ISD's Canvas. Its sign-in goes to the same PISD ClassLink page, so a refresh that has
+   just signed in there opens Canvas without another login. */
+const CANVAS = (process.env.GB_CANVAS_URL || (process.env.GB_LAUNCHPAD ? new URL('/canvas', LAUNCHPAD).href : 'https://planoisd.instructure.com')).replace(/\/+$/, '');
+/* Runs inside the signed-in Canvas tab: Canvas's own JSON API with the session cookie, so there
+   is no page layout to read. Keeps only the fields Gradeboard shows. */
+const CANVAS_READ = async base => {
+  const get = async u => {
+    const r = await fetch(u, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    if (!r.ok) throw Object.assign(new Error('http'), { status: r.status });
+    const next = (/<([^>]+)>;\s*rel="next"/.exec(r.headers.get('Link') || '') || [])[1] || null;
+    return { j: JSON.parse((await r.text()).replace(/^while\(1\);/, '')), next };
+  };
+  const all = async (p, pages) => {
+    let out = [], u = base + p;
+    for (let i = 0; i < pages && u; i++) { const { j, next } = await get(u); out = out.concat(Array.isArray(j) ? j : []); u = next; }
+    return out;
+  };
+  let courses;
+  try { courses = await all('/api/v1/courses?enrollment_state=active&include[]=total_scores&per_page=50', 2); } catch (e) { return { status: e.status || 'fetch' }; }
+  const stu = c => (c.enrollments || []).find(e => /student/i.test(e.type || e.role || ''));
+  const list = courses.filter(c => c && c.id && c.name && !c.access_restricted_by_date && stu(c)).slice(0, 20);
+  const asg = await Promise.all(list.map(c => all('/api/v1/courses/' + c.id + '/assignments?include[]=submission&order_by=due_at&per_page=100', 3).catch(() => null)));
+  const n = v => typeof v === 'number' && isFinite(v) ? v : null;
+  return {
+    courses: list.map((c, i) => { const e = stu(c) || {}; return { id: String(c.id), name: String(c.name), code: String(c.course_code || ''), score: n(e.computed_current_score), grade: e.computed_current_grade ? String(e.computed_current_grade) : null, err: !asg[i] }; }),
+    items: asg.flatMap((a, i) => (a || []).filter(x => x && x.id).map(x => {
+      const s = x.submission || {}, graded = s.workflow_state === 'graded' && s.score != null;
+      return { id: String(x.id), cid: String(list[i].id), title: String(x.name || ''), due: x.due_at || null, pts: n(x.points_possible), score: n(s.score), graded,
+        done: graded || !!s.submitted_at || s.workflow_state === 'submitted', missing: !!s.missing, late: !!s.late, excused: !!s.excused, url: typeof x.html_url === 'string' ? x.html_url : null };
+    }))
+  };
+};
 /* Skyward's own sign-in page. Its "Sign In with ClassLink" button leads to the same PISD
    launchpad, but after Plano's sign-in ClassLink returns straight to Skyward (no app list, no
    search box, no new tab). GB_VIA_SKYWARD=0 goes back to starting at the launchpad. */
@@ -110,7 +143,7 @@ async function diagOf(p) {
   return { ...summary(await snapOf(p)), frames: p.frames().length };
 }
 
-export async function scrape(username, password, { step = () => {}, partial = () => {}, signedIn = () => {}, details = 'current', history = false } = {}) {
+export async function scrape(username, password, { step = () => {}, partial = () => {}, signedIn = () => {}, details = 'current', history = false, canvas = true } = {}) {
   const t0 = Date.now();
   const secs = () => Math.round((Date.now() - t0) / 100) / 10;
   /* stage = which STAGES entry a failure belongs to; at = the exact sub-step, for the log. */
@@ -135,14 +168,14 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     /* Some sign-in buttons only work once a script hooks them up, a moment after load. Click,
        and if no page load starts within 1.5 s, click again; once one starts, wait for the
        address to match. No blind waits, and no second click on a button that worked. */
-    const clickThrough = async (btn, matches, total) => {
+    const clickThrough = async (btn, matches, total, pg = page) => {
       const end = Date.now() + total;
-      while (Date.now() < end && !matches(page.url())) {
-        const nav = page.waitForRequest(r => r.isNavigationRequest() && r.frame() === page.mainFrame(), { timeout: 1500 }).then(() => true, () => false);
+      while (Date.now() < end && !matches(pg.url())) {
+        const nav = pg.waitForRequest(r => r.isNavigationRequest() && r.frame() === pg.mainFrame(), { timeout: 1500 }).then(() => true, () => false);
         await btn.click({ timeout: 5000 }).catch(() => {});
-        if (await nav) return page.waitForURL(matches, { timeout: Math.max(1000, end - Date.now()) }).then(() => true, () => false);
+        if (await nav) return pg.waitForURL(matches, { timeout: Math.max(1000, end - Date.now()) }).then(() => true, () => false);
       }
-      return matches(page.url());
+      return matches(pg.url());
     };
     let viaSky = false;
     if (VIA_SKYWARD) {
@@ -254,7 +287,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     });
     const strip = (ex = {}) => ({ v: 1, at: new Date().toISOString(), source: 'skyward-qmlativ', periods,
       classes: classes.map(c => ({ ...c, terms: c.terms.map(({ _link, _btn, _idx, _row, ...t }) => t) })),
-      ...(ex.att ? { att: ex.att } : {}), ...(ex.msgs ? { msgs: ex.msgs } : {}), ...(ex.hist ? { hist: ex.hist } : {}) });
+      ...(ex.att ? { att: ex.att } : {}), ...(ex.msgs ? { msgs: ex.msgs } : {}), ...(ex.hist ? { hist: ex.hist } : {}), ...(ex.canvas ? { canvas: ex.canvas } : {}) });
     partial(strip());
     say('Got your grades', 66);
 
@@ -565,13 +598,69 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         if (ap) await ap.close().catch(() => {});
       }
     };
+    /* Canvas, after the Skyward extras: opens Canvas's SSO sign-in, which goes through the PISD
+       ClassLink page this refresh already signed in at (if ClassLink asks again, its PISD button
+       is pressed once and ADFS remembers the sign-in). Never fails the refresh; gives up after
+       ATT_MS. Logs only counts, the step, and what kind of page it ended on. */
+    const CB = new URL(CANVAS), CPATH = CB.pathname.replace(/\/+$/, '');
+    const canvasPath = u => { try { const x = new URL(String(u)); return x.host === CB.host && x.pathname.startsWith(CPATH) ? x.pathname.slice(CPATH.length) || '/' : null; } catch { return null; } };
+    const pageKind = u => {
+      const p = canvasPath(u);
+      if (p != null) return /^\/login/i.test(p) ? 'canvas sign-in' : 'canvas';
+      if (isLaunchpad(u)) return 'classlink';
+      try { const hst = new URL(String(u)).host; return /classlink/i.test(hst) ? 'classlink' : /instructure/i.test(hst) ? 'instructure' : PLANO.test(String(u)) ? 'plano' : 'other'; } catch { return 'other'; }
+    };
+    const readCanvas = async () => {
+      const ta = Date.now();
+      let cp = null, cstep = 'opening Canvas', timer = null, status = null;
+      const run = (async () => {
+        cp = await ctx.newPage();
+        await cp.goto(CANVAS + '/login/saml', { waitUntil: 'commit', timeout: 20000 });
+        cstep = 'signing in to Canvas through Webdesk';
+        let pressed = false;
+        for (let i = 0; i < 60; i++) {
+          const p = canvasPath(cp.url());
+          if (p != null && (!/^\/login/i.test(p) || /^\/login\/canvas/i.test(p))) break;
+          if (!pressed && isLaunchpad(cp.url())) {
+            const b = cp.getByRole('button', { name: /PISD Network Login|Sign in with SAML/i }).first();
+            if (await b.count().catch(() => 0)) { pressed = true; await clickThrough(b, u => !isLaunchpad(u), 15000, cp); continue; }
+          }
+          await cp.waitForTimeout(500);
+        }
+        const p = canvasPath(cp.url());
+        if (p == null || /^\/login/i.test(p)) throw Object.assign(new Error('layout'), { layout: true });
+        cstep = 'reading Canvas';
+        const out = await cp.evaluate(CANVAS_READ, CANVAS);
+        if (!out || out.status) { status = out ? out.status : null; throw Object.assign(new Error('layout'), { layout: true }); }
+        return out;
+      })();
+      run.catch(() => {});
+      const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
+      try {
+        const out = await Promise.race([run, cap]);
+        console.log('canvas ok ' + JSON.stringify({ courses: out.courses.length, items: out.items.length, secs: Math.round((Date.now() - ta) / 100) / 10 }));
+        return out;
+      } catch (e) {
+        const info = { step: cstep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
+        if (cp && !cp.isClosed()) info.landed = pageKind(cp.url());
+        if (status) info.status = status;
+        console.error('canvas skipped ' + JSON.stringify(info));
+        return { err: true, courses: [], items: [] };
+      } finally {
+        clearTimeout(timer);
+        if (cp) await cp.close().catch(() => {});
+      }
+    };
     const runExtras = async () => {
       const ex = {};
-      if (!homeUrl) return ex;
+      if (homeUrl) await skyExtras(ex);
+      if (CANVAS_ON && canvas) { say('Reading Canvas', 99); ex.canvas = await readCanvas(); }
+      return ex;
+    };
+    const skyExtras = async ex => {
       if (ATTENDANCE) ex.att = await extra('attendance', parseAttendance, x => x.rows.length, { err: true, heads: null, rows: [] });
       if (MESSAGES) ex.msgs = await extra('messages', parseMessages, x => x.rows.length, { err: true, heads: null, rows: [] });
       if (HISTORY && history) ex.hist = await extra('history', parseHistory, x => x.years.reduce((n, y) => n + y.rows.length, 0), { err: true, years: [] });
-      return ex;
     };
     if (jobs.length) {
       go('details', 'reading progress reports');
@@ -580,7 +669,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
       repMs = Date.now() - r0;
     }
-    go('extras', 'reading attendance and messages');
+    go('extras', 'reading attendance, messages and Canvas');
     say('Reading attendance and messages', 98);
     const ex = await runExtras();
     go('done', '');
