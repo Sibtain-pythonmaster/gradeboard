@@ -156,7 +156,8 @@ app.get('/api/job/:id', (req, res) => {
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 /* Public settings for the page. The Google client ID isn't a secret: Google shows it to anyone who signs in. */
-const GOOGLE_CLIENT_ID = process.env.GB_GOOGLE_CLIENT_ID || '';
+// Public OAuth client ID (not a secret) from the owner's Google Cloud project "Gradeboard".
+const GOOGLE_CLIENT_ID = process.env.GB_GOOGLE_CLIENT_ID ?? '400606142789-9dovd4lkflegj4jv8f3ik260e3668kdq.apps.googleusercontent.com';
 app.get('/api/config', (req, res) => res.json({ google: GOOGLE_CLIENT_ID }));
 
 /* Warm Chromium only when someone opens the site, so start-up stays fast and the
