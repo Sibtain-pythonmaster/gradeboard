@@ -1656,7 +1656,7 @@ function renderAssign() {
     return !q || (a.n + ' ' + c.name + ' ' + a.cat).toLowerCase().includes(q);
   });
   const lq = x => !q || (x.title + ' ' + x.course + ' ' + lmsCls(x)).toLowerCase().includes(q);
-  const lrows = S.af === 'lms' ? lms.filter(lq).sort((a, b) => (b.due || 0) - (a.due || 0)) : S.af === 'missing' ? lms.filter(x => x.missing && lq(x)).sort((a, b) => (b.due || 0) - (a.due || 0)) : [];
+  const lrows = S.af === 'lms' ? lms.filter(lq).sort((a, b) => (b.due || 0) - (a.due || 0)) : S.af === 'missing' ? lms.filter(x => x.missing && x.due >= addDays(today(), -30) && lq(x)).sort((a, b) => (b.due || 0) - (a.due || 0)) : [];
   if (S.af === 'lms') aRows = [];
   $('#alist').innerHTML = aRows.length || lrows.length ? aRows.slice(0, 300).map(({ a, c }) => {
     const v = pctOf(a);
@@ -1679,13 +1679,17 @@ const safeUrl = u => { try { const x = new URL(String(u)); return x.protocol ===
 function lmsItems() {
   const out = [];
   if (demo) return out;
+  /* Canvas and Classroom flag every past-due item with no submission. In a class where nothing
+     has ever been turned in there, the teacher collects work some other way, so those flags are noise. */
+  const uses = new Set();
   const cv = data.canvas;
   if (cv && prefs.canvas !== false) {
     const cn = new Map((cv.courses || []).map(c => [c.id, c]));
     (cv.items || []).forEach(x => {
       const done = !!(x.done || x.excused);
       out.push({ src: 'canvas', id: 'cv' + x.id, course: (cn.get(x.cid) || {}).name || '', title: x.title || '', due: x.due ? new Date(x.due) : null,
-        pts: x.pts, score: x.score, graded: !!x.graded, done, missing: !!x.missing && !done, late: !!x.late, excused: !!x.excused, url: safeUrl(x.url) });
+        pts: x.pts, score: x.score, graded: !!x.graded, done, missing: !!x.missing && !done, late: !!x.late, excused: !!x.excused, url: safeUrl(x.url), ck: 'cv' + x.cid });
+      if (done && !x.excused) uses.add('cv' + x.cid);
     });
   }
   if (gc && gc.on) {
@@ -1693,9 +1697,11 @@ function lmsItems() {
     (gc.work || []).forEach(x => {
       const due = x.due ? new Date(x.due) : null, done = x.state === 'TURNED_IN' || x.state === 'RETURNED';
       out.push({ src: 'classroom', id: 'gc' + x.id, course: (gn.get(x.cid) || {}).name || '', title: x.title || '', due,
-        pts: x.max, score: x.grade, graded: x.grade != null, done, missing: !done && !!due && due < now, late: !!x.late, url: safeUrl(x.url) });
+        pts: x.max, score: x.grade, graded: x.grade != null, done, missing: !done && !!due && due < now, late: !!x.late, url: safeUrl(x.url), ck: 'gc' + x.cid });
+      if (done) uses.add('gc' + x.cid);
     });
   }
+  out.forEach(x => { if (!uses.has(x.ck)) x.missing = false; });
   return out;
 }
 /* Which Skyward class an LMS course is: shared words in the names ("AP World History - Smith"
@@ -1724,14 +1730,14 @@ function lmsClassOf(x) {
 }
 const lmsCls = x => { const c = lmsClassOf(x); return c ? pretty(c.name) : x.course; };
 const hm = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-/* Work still to do, as planner rows: anything not turned in that's due from today on, plus missing work from the last 45 days. */
+/* Work still to do, as planner rows: anything not turned in that's due from today on, plus work not turned in from the last two weeks. */
 function lmsTodo() {
-  const t0 = today(), old = addDays(t0, -45);
+  const t0 = today(), old = addDays(t0, -14);
   return lmsItems().filter(x => !x.done && x.due && (x.due >= t0 || (x.missing && x.due >= old)))
     .map(x => ({ ext: x, id: x.id, title: x.title, due: ymd(x.due), type: SRC[x.src], cls: lmsCls(x), done: false }));
 }
 const lmsLink = x => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title);
-const lmsTags = x => x.missing ? '<span class="tag">Missing</span>' : x.excused ? '<span class="tag n">Excused</span>' : x.late ? '<span class="tag n">Late</span>' : '';
+const lmsTags = x => x.missing ? '<span class="tag">Not turned in</span>' : x.excused ? '<span class="tag n">Excused</span>' : x.late ? '<span class="tag n">Late</span>' : '';
 function extHtml(p) {
   const x = p.ext;
   return '<div class="task ext"><span class="src" aria-hidden="true">' + (x.src === 'canvas' ? 'C' : 'G') + '</span>' +
@@ -2398,11 +2404,11 @@ async function runRefresh(body, quiet) {
       if (s2.step) setBusy(true, s2.step, s2.pct);
       /* The server hands out the remember-me token as soon as the password works. */
       if (s2.token && s2.token !== token) { token = s2.token; ls.set(K.tok, token); }
-      if (s2.partial && acceptData(s2.partial, true)) {
+      if (s2.partial && acceptData(s2.partial, s2.partial.stage !== 'details')) {
         S.wi = {};
         if (S.tab === 'settings') location.hash = '#home';
         render();
-        toast('Grades are in. Loading assignments…');
+        toast(s2.partial.stage === 'details' ? 'Assignments are in. Checking attendance, messages and Canvas…' : 'Grades are in. Loading assignments…');
       }
       if (!s2.done) continue;
       if (s2.error) throw Object.assign(new Error(s2.error), { signout: s2.signout });

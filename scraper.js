@@ -612,7 +612,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     };
     const readCanvas = async () => {
       const ta = Date.now();
-      let cp = null, cstep = 'opening Canvas', timer = null, status = null;
+      let cp = null, cstep = 'opening Canvas', timer = null, status = null, signMs = 0;
       const run = (async () => {
         cp = await ctx.newPage();
         await cp.goto(CANVAS + '/login/saml', { waitUntil: 'commit', timeout: 20000 });
@@ -630,6 +630,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         const p = canvasPath(cp.url());
         if (p == null || /^\/login/i.test(p)) throw Object.assign(new Error('layout'), { layout: true });
         cstep = 'reading Canvas';
+        signMs = Date.now() - ta;
         const out = await cp.evaluate(CANVAS_READ, CANVAS);
         if (!out || out.status) { status = out ? out.status : null; throw Object.assign(new Error('layout'), { layout: true }); }
         return out;
@@ -638,7 +639,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       const cap = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('Timeout ' + ATT_MS + 'ms exceeded'), { name: 'TimeoutError' })), ATT_MS); });
       try {
         const out = await Promise.race([run, cap]);
-        console.log('canvas ok ' + JSON.stringify({ courses: out.courses.length, items: out.items.length, secs: Math.round((Date.now() - ta) / 100) / 10 }));
+        console.log('canvas ok ' + JSON.stringify({ courses: out.courses.length, items: out.items.length, signSecs: Math.round(signMs / 100) / 10, secs: Math.round((Date.now() - ta) / 100) / 10 }));
         return out;
       } catch (e) {
         const info = { step: cstep, reason: e && e.layout ? 'layout' : classify(e), api: apiOf(e) };
@@ -668,6 +669,8 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       const r0 = Date.now();
       await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, work));
       repMs = Date.now() - r0;
+      /* Assignments are in: show them now, while attendance, messages and Canvas load. */
+      partial(Object.assign(strip(), { stage: 'details' }));
     }
     go('extras', 'reading attendance, messages and Canvas');
     say('Reading attendance and messages', 98);

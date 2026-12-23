@@ -109,7 +109,7 @@ app.post('/api/refresh', (req, res) => {
     made: Date.now(), state,
     run: async () => {
       try {
-        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; },
+        const data = await scrape(username, password, { step: (s, p) => { state.step = s; if (p != null) state.pct = p; }, partial: d => { state.partial = d; state.pseq = (state.pseq || 0) + 1; },
           /* The password worked: clear strikes and hand out the remember-me token now, so a student who closes the page while assignments load stays signed in. */
           signedIn: () => { badLogins.delete(uk); if (remember && !fromToken && !state.token) state.token = seal({ u: username, p: password, t: Date.now() }); },
           details: details === 'all' ? 'all' : 'current', history: history === true, canvas: canvas !== false });
@@ -149,7 +149,8 @@ app.get('/api/job/:id', (req, res) => {
   const s = j.state;
   if (s.done) jobs.delete(req.params.id);
   const out = { step: s.step, pct: s.pct, done: s.done, data: s.data, token: s.token, error: s.error, signout: s.signout };
-  if (!s.done && s.partial && !j.sentPartial) { out.partial = s.partial; j.sentPartial = true; }
+  /* Early results: the grade grid, then again once assignments are read (before the extras). */
+  if (!s.done && s.partial && j.sentSeq !== s.pseq) { out.partial = s.partial; j.sentSeq = s.pseq; }
   res.json(out);
 });
 

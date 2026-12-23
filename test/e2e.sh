@@ -12,7 +12,7 @@ start() { curl -s -X POST "$BASE/api/refresh" -H 'content-type: application/json
 poll() {  # prints the finished job's JSON; step labels go to stderr
   for i in $(seq 1 150); do
     r=$(curl -s "$BASE/api/job/$1")
-    d=$(echo "$r" | js 'process.stdout.write(j.done||j.error?"1":"0");if(j.step)console.error(j.step)')
+    d=$(echo "$r" | js 'process.stdout.write(j.done||j.error?"1":"0");if(j.step)console.error(j.step);if(j.partial)console.error("EARLY "+(j.partial.stage||"grades"))')
     [ "$d" = 1 ] && { echo "$r"; return; }
     sleep 1
   done
@@ -23,6 +23,7 @@ run() { poll "$(start "$1")"; }
 echo "1. Sign in as Test.User"
 R=$(run '{"username":"Test.User","password":"good","remember":true,"history":true}' 2>"$T/steps")
 echo "  steps: $(awk '!seen[$0]++' "$T/steps" | tr '\n' '|')"
+check "assignments sent early, before attendance, messages and Canvas" "$(grep -q 'EARLY details' "$T/steps" && echo y || echo n)"
 echo "$R" | js 'if(j.error)return console.log("  error:",j.error);const d=j.data;console.log("  periods",d.periods.join(","));d.classes.forEach(c=>console.log("  ",c.name,"|",c.period,c.time,"|",c.teacher,"| missing",c.missing,"|",c.terms.map(t=>t.label+"="+t.pct+(t.asg.length?"("+t.asg.length+" asg, w="+t.cats.map(k=>k.weight).join("/")+")":"")).join(" ")))'
 check "3 classes, assignments for the 2 graded ones, weights 60/40, token issued" "$(echo "$R" | js 'const c=(j.data||{}).classes||[];const a=c.filter(x=>x.terms.some(t=>t.asg.length&&t.cats.map(k=>k.weight).join("/")==="60/40"));process.stdout.write(!j.error&&j.token&&c.length===3&&a.length===2?"y":"n")')"
 check "attendance read: 3 entries with headers, rowspan date filled down" "$(echo "$R" | js 'const a=(j.data||{}).att||{};const r=a.rows||[];process.stdout.write(r.length===3&&(a.heads||[]).includes("Code")&&/12\/01\/2026/.test((r[1]||[])[0]||"")?"y":"n")')"
