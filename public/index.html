@@ -2382,7 +2382,7 @@ async function runRefresh(body, quiet) {
   lastTry = Date.now();
   if (needHist() && body.history == null) body = Object.assign({}, body, { history: true });
   if (prefs.canvas === false) body = Object.assign({}, body, { canvas: false });
-  gcKick(!quiet);
+  if (gc && gc.on) gcKick(!quiet); /* never open Google’s window for someone who hasn’t connected Classroom */
   const prev = demo ? null : data;
   const g0 = prev ? gpa() : null;
   const mi0 = prev ? msgInfo() : null, seen = new Set(mi0 ? mi0.list.map(m => m.id) : []);
