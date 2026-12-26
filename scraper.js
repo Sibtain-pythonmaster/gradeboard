@@ -1,5 +1,7 @@
 import { chromium } from 'playwright';
 import { parseGrades, parseReport, parseWeights, parseAttendance, parseHistory, parseMessages, tableShape, parseTree, find, walk, clean } from './aria.js';
+import { httpSignIn, FastError } from './fast.js';
+import { startTrace } from './trace.js';
 
 export class AuthError extends Error {}
 
@@ -86,6 +88,17 @@ const CANVAS_READ = async base => {
    search box, no new tab). GB_VIA_SKYWARD=0 goes back to starting at the launchpad. */
 const SKY_SIGNIN = process.env.GB_SKY_SIGNIN || (process.env.GB_LAUNCHPAD ? new URL('/PlanoISDTXSkySTS/Session/Signin', LAUNCHPAD).href : 'https://skyward.iscorp.com/PlanoISDTXSkySTS/Session/Signin');
 const VIA_SKYWARD = process.env.GB_VIA_SKYWARD !== '0';
+/* The fast route: sign in with plain requests (fast.js) and let the browser open Skyward already
+   signed in. If a page on the way isn't what it expects, the browser route below takes over with
+   the same cookies; after three such failures in a row it rests for half an hour. GB_HTTP=0 turns
+   it off. */
+const HTTP_ON = process.env.GB_HTTP !== '0' && VIA_SKYWARD;
+const SKY_SSO = process.env.GB_SKY_SSO || new URL('../SSOAuthentication/CreateSAMLLoginRequest?authenticationmethodid=4', SKY_SIGNIN).href;
+const HTTP_HOSTS = process.env.GB_LAUNCHPAD ? new RegExp('^' + new URL(LAUNCHPAD).host.replace(/[.]/g, '\\.') + '$', 'i') : /^((.+\.)?classlink\.(com|io)|(.+\.)?pisd\.edu|skyward\.iscorp\.com)$/i;
+let httpFails = 0, httpRest = 0;
+/* Shape-only log of the pages behind a refresh (trace.js). On by itself until the end of 12/26/2026 (UTC)
+   while the Skyward pages are being mapped; after that only with GB_TRACE=1. */
+const TRACE = process.env.GB_TRACE === '1' || (process.env.GB_TRACE !== '0' && Date.now() < Date.UTC(2026, 11, 27));
 const SKYHOME = /PlanoISDTXSky\/Home/i;
 const EXTRA_LINKS = {
   attendance: [/attendance/i],
@@ -143,6 +156,10 @@ async function diagOf(p) {
   return { ...summary(await snapOf(p)), frames: p.frames().length };
 }
 
+/* A click that can't hang. Playwright waits for the page to draw two still frames first, and a
+   starved CPU may draw none for a long time; after 8 s press the element directly instead. */
+const press = el => el.click({ timeout: 8000, noWaitAfter: true }).catch(() => el.evaluate(e => e.click(), null, { timeout: 15000 }));
+
 export async function scrape(username, password, { step = () => {}, partial = () => {}, signedIn = () => {}, details = 'current', history = false, canvas = true } = {}) {
   const t0 = Date.now();
   const secs = () => Math.round((Date.now() - t0) / 100) / 10;
@@ -151,15 +168,16 @@ export async function scrape(username, password, { step = () => {}, partial = ()
   /* Seconds spent in each stage, for the log line (numbers only). */
   const times = {};
   let stageT = Date.now();
-  const go = (s, a) => { if (s !== stage) { times[stage] = Math.round(((times[stage] || 0) + (Date.now() - stageT) / 1000) * 10) / 10; stageT = Date.now(); } stage = s; at = a; };
+  const go = (s, a) => { if (s !== stage) { times[stage] = Math.round(((times[stage] || 0) + (Date.now() - stageT) / 1000) * 10) / 10; stageT = Date.now(); } stage = s; at = a; if (trace) trace.phase(s + ': ' + a); };
   const say = (label, pct) => step(label, pct);
-  let ctx = null, page = null, sky = null;
+  let ctx = null, page = null, sky = null, trace = null;
   try {
     say('Starting up', 3);
     const browser = await getBrowser();
     go('start', 'opening a browser context');
     ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1280, height: 900 }, locale: 'en-US', timezoneId: 'America/Chicago' });
     ctx.setDefaultTimeout(45000);
+    if (TRACE) trace = startTrace(ctx, username);
     page = await ctx.newPage();
 
     say('Opening Webdesk', 6);
@@ -177,17 +195,47 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       }
       return matches(pg.url());
     };
-    let viaSky = false;
+    const PLANO = /adfs|dirsync\.pisd\.edu/i;
+    const PASSED = u => SKYHOME.test(String(u)) || /myapps\.classlink\.com/i.test(String(u));
+    let viaSky = false, accepted = false, landed = null, route = 'launchpad';
+    if (HTTP_ON && Date.now() > httpRest) {
+      go('signin', 'signing in without the browser');
+      say('Signing in to Plano ISD', 14);
+      try {
+        const home = await httpSignIn(ctx.request, { username, password, start: SKY_SSO, hosts: HTTP_HOSTS,
+          plano: u => { try { const x = new URL(u); return PLANO.test(x.host + x.pathname); } catch { return false; } }, done: u => SKYHOME.test(u),
+          onAccepted: () => { accepted = true; signedIn(); say('Opening Skyward', 30); } });
+        if (!accepted) { accepted = true; signedIn(); }
+        go('skyward', 'opening Skyward signed in');
+        await page.goto(home, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        if (SKYHOME.test(page.url())) { landed = 'sky'; route = 'http'; httpFails = 0; }
+        else throw new FastError('stuck', { step: 'Skyward home in the browser', sent: true, accepted: true });
+      } catch (e) {
+        const f = e instanceof FastError ? e : new FastError(classify(e), { step: at, sent: true, accepted });
+        if (f.reason === 'refused') throw new AuthError('Wrong username or password.');
+        if (++httpFails >= 3) { httpRest = Date.now() + 18e5; httpFails = 0; }
+        console.log('http sign-in skipped ' + JSON.stringify({ reason: f.reason, step: f.step, page: f.page, status: f.status, forms: f.forms, scripts: f.scripts, accepted, secs: secs() }));
+        /* The password went out and Plano didn't say yes or no: sending it again could count as a
+           second wrong try on the PISD account, so stop here. */
+        if (f.sent && !accepted) throw new ScrapeError('signin', /^(timeout|network)$/.test(f.reason) ? f.reason : 'stuck');
+        if (!accepted) await ctx.clearCookies().catch(() => {});
+      }
+    }
+    if (!landed) {
     if (VIA_SKYWARD) {
       go('webdesk', 'opening Skyward’s sign-in page');
       try {
         await page.goto(SKY_SIGNIN, { waitUntil: 'load', timeout: 20000 });
         const cl = page.getByRole('button', { name: /Sign In with ClassLink/i });
         await cl.waitFor({ timeout: 8000 });
-        viaSky = await clickThrough(cl, isLaunchpad, 15000);
+        viaSky = await clickThrough(cl, u => isLaunchpad(u) || PASSED(u), 15000);
+        if (viaSky) route = 'skyward';
+        if (PASSED(page.url())) landed = SKYHOME.test(page.url()) ? 'sky' : 'ok';
       } catch (e) { /* fall back to the launchpad */ }
       if (!viaSky) console.log('skyward route skipped ' + JSON.stringify({ step: at }));
     }
+    }
+    if (!landed) {
     go('webdesk', 'loading the Webdesk launchpad');
     if (!viaSky) await page.goto(LAUNCHPAD, { waitUntil: 'load' });
     else await page.waitForLoadState('load').catch(() => {});
@@ -196,10 +244,13 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     go('webdesk', 'clicking PISD Network Login');
     const login = page.getByRole('button', { name: /PISD Network Login/i });
     await login.waitFor();
-    const PLANO = /adfs|dirsync\.pisd\.edu/i;
-    const reached = await clickThrough(login, u => PLANO.test(String(u)), 45000);
+    /* Already signed in at Plano (the fast route got that far): it passes straight through. */
+    const reached = await clickThrough(login, accepted ? PASSED : u => PLANO.test(String(u)), 45000);
     go('webdesk', 'waiting for the Plano sign-in page');
-    if (!reached) await page.waitForURL(PLANO, { timeout: 1 });
+    if (!reached) await page.waitForURL(accepted ? PASSED : PLANO, { timeout: 1 });
+    if (accepted) landed = SKYHOME.test(page.url()) ? 'sky' : 'ok';
+    }
+    if (!landed) {
 
     say('Signing in to Plano ISD', 14);
     go('signin', 'waiting for the sign-in boxes');
@@ -225,7 +276,8 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     if (outcome === 'bad') throw new AuthError('Wrong username or password.');
     if (outcome !== 'ok' && outcome !== 'sky') throw new ScrapeError('signin', 'stuck');
     signedIn();
-    let landed = outcome;
+    landed = outcome;
+    }
     /* On the Skyward route ClassLink may pass through its home page on the way back. */
     if (landed === 'ok' && viaSky) { go('skyward', 'waiting to be passed on to Skyward'); landed = await page.waitForURL(SKYHOME, { timeout: 8000 }).then(() => 'sky', () => 'ok'); }
 
@@ -252,8 +304,9 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     go('gradesPage', 'finding Student Grades');
     const sg = sky.getByRole('link', { name: /Student Grades/i }).first();
     await sg.waitFor();
+    if (trace) await trace.wiring(sky, 'home links', 'a').catch(() => {});
     go('gradesPage', 'clicking Student Grades');
-    await sg.click();
+    await press(sg);
     go('gradesPage', 'waiting for the Student Grades page');
     await sky.waitForURL(/Grading\/StudentSection/i);
 
@@ -271,6 +324,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
       throw new ScrapeError('grades', 'layout');
     }
 
+    if (trace) await trace.wiring(sky, 'grade cells', 'td a, td button').catch(() => {});
     go('grades', 'building the class list');
     const periods = grid.heads.filter(h => h && !/^(class|missing)$/i.test(h));
     const classes = grid.rows.map((r, i) => {
@@ -631,7 +685,8 @@ export async function scrape(username, password, { step = () => {}, partial = ()
         if (p == null || /^\/login/i.test(p)) throw Object.assign(new Error('layout'), { layout: true });
         cstep = 'reading Canvas';
         signMs = Date.now() - ta;
-        const out = await cp.evaluate(CANVAS_READ, CANVAS);
+        /* Canvas may still be moving on to its dashboard: if that interrupts the read, read again. */
+        const out = await cp.evaluate(CANVAS_READ, CANVAS).catch(async () => { await cp.waitForLoadState('domcontentloaded'); return cp.evaluate(CANVAS_READ, CANVAS); });
         if (!out || out.status) { status = out ? out.status : null; throw Object.assign(new Error('layout'), { layout: true }); }
         return out;
       })();
@@ -677,7 +732,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     const ex = await runExtras();
     go('done', '');
     say('Done', 100);
-    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL, how: hows, readSecs: Math.round(repMs / 100) / 10, route: viaSky ? 'skyward' : 'launchpad', stages: times }));
+    console.log('scrape ok ' + JSON.stringify({ secs: secs(), reports: (TOTAL - failed) + '/' + TOTAL, how: hows, readSecs: Math.round(repMs / 100) / 10, route, stages: times }));
     return strip(ex);
   } catch (e) {
     if (e instanceof AuthError) { console.log('scrape stopped: wrong username or password (' + secs() + 's)'); throw e; }
@@ -687,6 +742,7 @@ export async function scrape(username, password, { step = () => {}, partial = ()
     console.error('scrape failed ' + JSON.stringify(info));
     throw err;
   } finally {
+    if (trace) await trace.end().catch(() => {});
     if (ctx) await ctx.close().catch(() => {});
   }
 }
