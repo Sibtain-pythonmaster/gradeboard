@@ -96,9 +96,9 @@ const HTTP_ON = process.env.GB_HTTP !== '0' && VIA_SKYWARD;
 const SKY_SSO = process.env.GB_SKY_SSO || new URL('../SSOAuthentication/CreateSAMLLoginRequest?authenticationmethodid=4', SKY_SIGNIN).href;
 const HTTP_HOSTS = process.env.GB_LAUNCHPAD ? new RegExp('^' + new URL(LAUNCHPAD).host.replace(/[.]/g, '\\.') + '$', 'i') : /^((.+\.)?classlink\.(com|io)|(.+\.)?pisd\.edu|skyward\.iscorp\.com)$/i;
 let httpFails = 0, httpRest = 0;
-/* Shape-only log of the pages behind a refresh (trace.js). On by itself until the end of 12/26/2026 (UTC)
+/* Shape-only log of the pages behind a refresh (trace.js). On by itself until the end of 12/31/2026 (UTC)
    while the Skyward pages are being mapped; after that only with GB_TRACE=1. */
-const TRACE = process.env.GB_TRACE === '1' || (process.env.GB_TRACE !== '0' && Date.now() < Date.UTC(2026, 11, 27));
+const TRACE = process.env.GB_TRACE === '1' || (process.env.GB_TRACE !== '0' && Date.now() < Date.UTC(2027, 0, 1));
 const SKYHOME = /PlanoISDTXSky\/Home/i;
 const EXTRA_LINKS = {
   attendance: [/attendance/i],
